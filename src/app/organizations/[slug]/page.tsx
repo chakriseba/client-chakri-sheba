@@ -70,8 +70,16 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   const displayName = matchedOrg?.nameBn || matchedOrg?.name || decoded;
   const canonical = `${SITE_URL}/organizations/${encodeURIComponent(matchedOrg?.slug || decoded)}`;
-  const title = `${displayName} নিয়োগ সার্কুলার ও শূন্যপদসমূহ | চাকরি সেবা`;
-  const description = `${displayName}-এর সর্বশেষ সরকারি ও স্বায়ত্তশাসিত নিয়োগ বিজ্ঞপ্তি, পদসংখ্যা, বেতন স্কেল ও আবেদনের বিস্তারিত নিয়মাবলী।`;
+  const customMetaTitle = typeof (matchedOrg as any)?.metaTitle === 'string' ? (matchedOrg as any).metaTitle.trim() : '';
+  const customMetaDesc = typeof (matchedOrg as any)?.metaDescription === 'string' ? (matchedOrg as any).metaDescription.trim() : '';
+  const customOgImage = typeof (matchedOrg as any)?.ogImage === 'string' ? (matchedOrg as any).ogImage.trim() : '';
+  const title = customMetaTitle || `${displayName} নিয়োগ সার্কুলার ও শূন্যপদসমূহ | চাকরি সেবা`;
+  const description = customMetaDesc || (matchedOrg as any)?.description?.trim() || `${displayName}-এর সর্বশেষ সরকারি ও স্বায়ত্তশাসিত নিয়োগ বিজ্ঞপ্তি, পদসংখ্যা, বেতন স্কেল ও আবেদনের বিস্তারিত নিয়মাবলী।`;
+  const ogImageUrl = customOgImage
+    ? customOgImage.startsWith('http')
+      ? customOgImage
+      : `${SITE_URL}${customOgImage.startsWith('/') ? '' : '/'}${customOgImage}`
+    : undefined;
 
   return {
     title,
@@ -84,7 +92,18 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       siteName: 'চাকরি সেবা (Chakri Sheba)',
       locale: 'bn_BD',
       type: 'website',
+      ...(ogImageUrl ? { images: [{ url: ogImageUrl }] } : {}),
     },
+    ...(ogImageUrl
+      ? {
+          twitter: {
+            card: 'summary_large_image',
+            title,
+            description,
+            images: [ogImageUrl],
+          },
+        }
+      : {}),
   };
 }
 
@@ -130,8 +149,37 @@ export default async function OrganizationDetailPage({ params }: PageProps) {
   const orgName = matchedOrg?.nameBn || matchedOrg?.name || primaryJob?.organization || decodedSlug;
   const logoUrl = matchedOrg?.logoUrl || primaryJob?.logo || '';
   const orgType = matchedOrg?.type || primaryJob?.orgType || 'সরকারি / স্বায়ত্তশাসিত প্রতিষ্ঠান';
+  const orgSubtitle =
+    typeof (matchedOrg as any)?.subtitle === 'string' && (matchedOrg as any).subtitle.trim()
+      ? (matchedOrg as any).subtitle.trim()
+      : 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার অনুমোদিত নিয়োগকারী কর্তৃপক্ষ';
+  const orgDescription =
+    typeof matchedOrg?.description === 'string' ? matchedOrg.description.trim() : '';
   const officialWebsite = matchedOrg?.websiteUrl || primaryJob?.officialLink || '';
   const totalVacancies = matchingJobs.reduce((sum, j) => sum + (Number(j.totalPosts) || 1), 0);
+  const canonicalUrl = `${SITE_URL}/organizations/${encodeURIComponent(matchedOrg?.slug || decodedSlug)}`;
+
+  const defaultOrgSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: orgName,
+    url: canonicalUrl,
+    ...(officialWebsite ? { sameAs: [officialWebsite] } : {}),
+    ...(logoUrl ? { logo: logoUrl } : {}),
+    ...(orgDescription ? { description: orgDescription } : {}),
+  };
+  let schemaPayload: any = defaultOrgSchema;
+  const rawCustomSchema =
+    typeof (matchedOrg as any)?.customSchema === 'string'
+      ? (matchedOrg as any).customSchema.trim()
+      : '';
+  if (rawCustomSchema) {
+    try {
+      schemaPayload = JSON.parse(rawCustomSchema);
+    } catch {
+      schemaPayload = defaultOrgSchema;
+    }
+  }
 
   // Only real archived records (no fabricated past gazettes)
   const pastRecruitmentHistory: Array<{
@@ -145,6 +193,10 @@ export default async function OrganizationDetailPage({ params }: PageProps) {
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-0 py-6 space-y-6 text-slate-800">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaPayload) }}
+      />
       
       {/* 1. Breadcrumb */}
       <nav className="flex items-center gap-2 text-xs font-semibold text-slate-500">
@@ -183,8 +235,13 @@ export default async function OrganizationDetailPage({ params }: PageProps) {
               </h1>
 
               <p className="text-xs sm:text-sm text-slate-500">
-                গণপ্রজাতন্ত্রী বাংলাদেশ সরকার অনুমোদিত নিয়োগকারী কর্তৃপক্ষ
+                {orgSubtitle}
               </p>
+              {orgDescription && (
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed pt-1 max-w-3xl">
+                  {orgDescription}
+                </p>
+              )}
             </div>
           </div>
 

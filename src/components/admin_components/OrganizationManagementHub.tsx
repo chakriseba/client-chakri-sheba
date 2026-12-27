@@ -82,6 +82,8 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
   const [editingOrg, setEditingOrg] = useState<CompanyProfile | null>(null);
   const [formName, setFormName] = useState('');
   const [formNameBn, setFormNameBn] = useState('');
+  const [formSlug, setFormSlug] = useState('');
+  const [formSubtitle, setFormSubtitle] = useState('');
   const [formOrgType, setFormOrgType] = useState<CompanyProfile['organizationType']>('government');
   const [formIndustry, setFormIndustry] = useState('সরকারি মন্ত্রণালয় / অধিদপ্তর');
   const [formDistrict, setFormDistrict] = useState('ঢাকা');
@@ -89,6 +91,10 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
   const [formWebsite, setFormWebsite] = useState('');
   const [formLogo, setFormLogo] = useState('');
   const [formDescription, setFormDescription] = useState('');
+  const [formMetaTitle, setFormMetaTitle] = useState('');
+  const [formMetaDescription, setFormMetaDescription] = useState('');
+  const [formOgImage, setFormOgImage] = useState('');
+  const [formCustomSchema, setFormCustomSchema] = useState('');
   const [formAddress, setFormAddress] = useState('');
   const [formEmail, setFormEmail] = useState('');
   const [formPhone, setFormPhone] = useState('');
@@ -159,6 +165,8 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
     setEditingOrg(null);
     setFormName('');
     setFormNameBn('');
+    setFormSlug('');
+    setFormSubtitle('');
     setFormOrgType('government');
     setFormIndustry('সরকারি মন্ত্রণালয় / অধিদপ্তর');
     setFormDistrict('ঢাকা');
@@ -166,6 +174,10 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
     setFormWebsite('');
     setFormLogo('https://images.unsplash.com/photo-1541872703-74c5e44368f9?auto=format&fit=crop&w=120&q=80');
     setFormDescription('');
+    setFormMetaTitle('');
+    setFormMetaDescription('');
+    setFormOgImage('');
+    setFormCustomSchema('');
     setFormAddress('');
     setFormEmail('');
     setFormPhone('');
@@ -179,6 +191,8 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
     setEditingOrg(comp);
     setFormName(comp.name);
     setFormNameBn(comp.nameBn || comp.name);
+    setFormSlug((comp as any).slug || '');
+    setFormSubtitle((comp as any).subtitle || '');
     setFormOrgType(comp.organizationType || 'government');
     setFormIndustry(comp.industry);
     setFormDistrict(comp.district || 'ঢাকা');
@@ -186,6 +200,10 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
     setFormWebsite(comp.website || '');
     setFormLogo(comp.logo || '');
     setFormDescription(comp.description || '');
+    setFormMetaTitle((comp as any).metaTitle || '');
+    setFormMetaDescription((comp as any).metaDescription || '');
+    setFormOgImage((comp as any).ogImage || '');
+    setFormCustomSchema((comp as any).customSchema || '');
     setFormAddress(comp.address || '');
     setFormEmail(comp.contactEmail || '');
     setFormPhone(comp.contactPhone || '');
@@ -225,6 +243,8 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
       const payload = {
         name: formName.trim(),
         nameBn: formNameBn.trim() || formName.trim(),
+        slug: formSlug.trim() || undefined,
+        subtitle: formSubtitle.trim(),
         organizationType: formOrgType,
         industry: formIndustry.trim(),
         district: formDistrict,
@@ -232,6 +252,10 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
         website: formWebsite.trim(),
         logo: formLogo.trim(),
         description: formDescription.trim(),
+        metaTitle: formMetaTitle.trim(),
+        metaDescription: formMetaDescription.trim(),
+        ogImage: formOgImage.trim(),
+        customSchema: formCustomSchema.trim(),
         address: formAddress.trim(),
         contactEmail: formEmail.trim(),
         contactPhone: formPhone.trim(),
@@ -1031,7 +1055,7 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
       {/* CREATE / EDIT MODAL */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 my-8 max-h-[90vh] overflow-y-auto text-xs">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 my-8 max-h-[90vh] overflow-y-auto text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-black text-sm text-slate-900 flex items-center gap-2">
                 <Building className="w-4 h-4 text-slate-700" />
@@ -1074,13 +1098,47 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">প্রতিষ্ঠানের নাম (বাংলা) *</label>
+                <label className="font-bold text-slate-700 block mb-1">প্রতিষ্ঠানের নাম / Heading (বাংলা) *</label>
                 <input
                   type="text"
                   placeholder="যেমন: বাংলাদেশ রেলওয়ে"
                   value={formNameBn}
                   onChange={(e) => setFormNameBn(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">URL Slug</label>
+                  <input
+                    type="text"
+                    placeholder="যেমন: bangladesh-railway"
+                    value={formSlug}
+                    onChange={(e) => setFormSlug(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">সাবটাইটেল / ট্যাগলাইন</label>
+                  <input
+                    type="text"
+                    placeholder="গণপ্রজাতন্ত্রী বাংলাদেশ সরকার অনুমোদিত নিয়োগকারী কর্তৃপক্ষ"
+                    value={formSubtitle}
+                    onChange={(e) => setFormSubtitle(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">প্রতিষ্ঠানের বিবরণ (Description)</label>
+                <textarea
+                  rows={3}
+                  placeholder="প্রতিষ্ঠান সম্পর্কে সংক্ষিপ্ত বিবরণ যা পাবলিক পেজে দেখানো হবে..."
+                  value={formDescription}
+                  onChange={(e) => setFormDescription(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                 />
               </div>
 
@@ -1182,6 +1240,51 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
                     value={formPhone}
                     onChange={(e) => setFormPhone(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* SEO & Custom Schema Controls */}
+              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                <h4 className="font-black text-xs text-slate-800">SEO, Open Graph ও Custom Schema</h4>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Meta Title</label>
+                  <input
+                    type="text"
+                    placeholder="যেমন: বাংলাদেশ রেলওয়ে নিয়োগ সার্কুলার ২০২৬ | চাকরি সেবা"
+                    value={formMetaTitle}
+                    onChange={(e) => setFormMetaTitle(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Meta Description</label>
+                  <textarea
+                    rows={2}
+                    placeholder="সার্চ রেজাল্ট ও সোশ্যাল প্রিভিউতে দেখানোর বিবরণ..."
+                    value={formMetaDescription}
+                    onChange={(e) => setFormMetaDescription(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Open Graph Image URL</label>
+                  <input
+                    type="text"
+                    placeholder="https://.../og-image.png"
+                    value={formOgImage}
+                    onChange={(e) => setFormOgImage(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Custom JSON-LD Schema (ঐচ্ছিক)</label>
+                  <textarea
+                    rows={3}
+                    placeholder='{"@context":"https://schema.org","@type":"GovernmentOrganization","name":"..."}'
+                    value={formCustomSchema}
+                    onChange={(e) => setFormCustomSchema(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-[11px] text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                   />
                 </div>
               </div>
