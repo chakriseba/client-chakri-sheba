@@ -22,6 +22,38 @@ export function toBanglaNumber(val: number | string | null | undefined): string 
   return numStr.replace(/\d/g, (d) => BN_DIGITS[Number(d)] ?? d);
 }
 
+export function formatGradeRange(
+  rawGrade?: string | null,
+  positions?: Array<{ grade?: string | null; salaryGrade?: string | null }> | null,
+  fallback = '',
+): string {
+  const extractNums = (val?: string | null): number[] => {
+    const s = toEnDigits(val || '').trim();
+    if (!s || /\?{2,}/.test(s)) return [];
+    const matches = s.match(/(?<!\d)\d{1,2}(?!\d)/g);
+    if (!matches) return [];
+    return matches.map(Number).filter((n) => n >= 1 && n <= 20);
+  };
+
+  const posNums = Array.isArray(positions)
+    ? positions.flatMap((p) => [...extractNums(p?.grade), ...extractNums(p?.salaryGrade)])
+    : [];
+  const baseNums = extractNums(rawGrade);
+  const allNums = [...posNums, ...baseNums];
+
+  if (allNums.length > 0) {
+    const min = Math.min(...allNums);
+    const max = Math.max(...allNums);
+    if (min !== max) {
+      return `${toBanglaNumber(min)}-${toBanglaNumber(max)}তম গ্রেড`;
+    }
+  }
+
+  const candidate = String(rawGrade || positions?.[0]?.grade || '').trim();
+  if (!candidate || /\?{2,}/.test(candidate)) return fallback;
+  return toBanglaNumber(candidate);
+}
+
 export function formatCurrencyBDT(amount: number): string {
   const clean = Number.isFinite(amount) ? Math.round(amount) : 0;
   return `৳${toBanglaNumber(clean.toLocaleString('en-US'))}`;
