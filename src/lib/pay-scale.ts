@@ -15,6 +15,30 @@ export interface GradeSalaryResult {
   minEducation: string;
 }
 
+export const NATIONAL_PAY_SCALE_GRADES: Array<{ value: string; label: string; salary: string }> = [
+  { value: '১ম গ্রেড', label: '১ম গ্রেড', salary: '৭৮,০০০/- টাকা (নির্ধারিত)' },
+  { value: '২য় গ্রেড', label: '২য় গ্রেড', salary: '৬৬,০০০ - ৭৬,৪৯০/- টাকা' },
+  { value: '৩য় গ্রেড', label: '৩য় গ্রেড', salary: '৫৬,৫০০ - ৭৪,৪০০/- টাকা' },
+  { value: '৪র্থ গ্রেড', label: '৪র্থ গ্রেড', salary: '৫০,০০০ - ৭১,২০০/- টাকা' },
+  { value: '৫ম গ্রেড', label: '৫ম গ্রেড', salary: '৪৩,০০০ - ৬৯,৮৫০/- টাকা' },
+  { value: '৬ষ্ঠ গ্রেড', label: '৬ষ্ঠ গ্রেড', salary: '৩৫,৫০০ - ৬৭,০১০/- টাকা' },
+  { value: '৭ম গ্রেড', label: '৭ম গ্রেড', salary: '২৯,০০০ - ৬৩,৪১০/- টাকা' },
+  { value: '৮ম গ্রেড', label: '৮ম গ্রেড', salary: '২৩,০০০ - ৫৫,৪৭০/- টাকা' },
+  { value: '৯ম গ্রেড', label: '৯ম গ্রেড', salary: '২২,০০০ - ৫৩,০৬০/- টাকা' },
+  { value: '১০ম গ্রেড', label: '১০ম গ্রেড', salary: '১৬,০০০ - ৩৮,৬৪০/- টাকা' },
+  { value: '১১তম গ্রেড', label: '১১তম গ্রেড', salary: '১২,৫০০ - ৩২,২৪০/- টাকা' },
+  { value: '১২তম গ্রেড', label: '১২তম গ্রেড', salary: '১১,৩০০ - ২৭,৩০০/- টাকা' },
+  { value: '১৩তম গ্রেড', label: '১৩তম গ্রেড', salary: '১১,০০০ - ২৬,৫৯০/- টাকা' },
+  { value: '১৪তম গ্রেড', label: '১৪তম গ্রেড', salary: '১০,২০০ - ২৪,৬৮০/- টাকা' },
+  { value: '১৫তম গ্রেড', label: '১৫তম গ্রেড', salary: '৯,৭০০ - ২৩,৪৯০/- টাকা' },
+  { value: '১৬তম গ্রেড', label: '১৬তম গ্রেড', salary: '৯,৩০০ - ২২,৪৯০/- টাকা' },
+  { value: '১৭তম গ্রেড', label: '১৭তম গ্রেড', salary: '৯,০০০ - ২১,৮০০/- টাকা' },
+  { value: '১৮তম গ্রেড', label: '১৮তম গ্রেড', salary: '৮,৮০০ - ২১,৩১০/- টাকা' },
+  { value: '১৯তম গ্রেড', label: '১৯তম গ্রেড', salary: '৮,৫০০ - ২০,৫৭০/- টাকা' },
+  { value: '২০তম গ্রেড', label: '২০তম গ্রেড', salary: '৮,২৫০ - ২০,০১০/- টাকা' },
+  { value: 'আলোচনা সাপেক্ষে', label: 'আলোচনা সাপেক্ষে (Negotiable)', salary: 'আলোচনা সাপেক্ষে' },
+];
+
 export const MONTH_NAMES_BN = BANGLA_MONTHS;
 
 export const toEn = (str: string | undefined | null): string => toEnDigits(str);
