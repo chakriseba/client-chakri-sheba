@@ -32,13 +32,40 @@ import {
   Eye,
 } from 'lucide-react';
 import { JobCircular, JobPosition } from '@/types';
-import { inferPositionGradeAndSalary } from '@/lib/pay-scale';
-import { fetchAdmin, getAdminHeaders, axiosInstance } from '@/lib/axios';
+import { inferPositionGradeAndSalary, NATIONAL_PAY_SCALE_GRADES } from '@/lib/pay-scale';
+import { fetchAdmin, getAdminHeaders, ensureAdminSession, uploadAdminMedia } from '@/lib/axios';
 import FluidTabBar from './layout/FluidTabBar';
 import RichTextEditor from '@/components/common/RichTextEditor';
 import { CustomSelect } from '@/components/ui/Select';
 import { getAllDistrictsList } from '@/constants';
+import { toEnDigits } from '@/lib/utils';
 import DistrictMultiSelect from '@/components/admin_components/DistrictMultiSelect';
+
+/**
+ * Normalizes existing YYYY-MM-DD, ISO, or Bengali/English DD/MM/YYYY strings
+ * into YYYY-MM-DD so native <input type="date"> calendar pickers always display them.
+ */
+function toDateInputValue(raw?: string | null): string {
+  const s = toEnDigits(String(raw || '')).trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const isoMatch = s.match(/^(\d{4}-\d{2}-\d{2})[T\s]/);
+  if (isoMatch) return isoMatch[1];
+  const dmyMatch = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmyMatch) {
+    const [, dd, mm, yyyy] = dmyMatch;
+    return `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+  }
+  return '';
+}
+
+const openNativeDatePicker = (e: React.MouseEvent<HTMLInputElement>) => {
+  try {
+    (e.currentTarget as HTMLInputElement).showPicker?.();
+  } catch {
+    // showPicker may throw in browsers without support or outside user gesture
+  }
+};
 
 export interface JobEditorWorkspaceProps {
   job?: JobCircular | null;
@@ -64,6 +91,17 @@ const DRIVING_LICENSE_OPTIONS = [
   { value: 'HEAVY', label: 'ভারী ড্রাইভিং লাইসেন্স' },
   { value: 'LIGHT_HEAVY', label: 'হালকা/ভারী ড্রাইভিং লাইসেন্স' },
   { value: 'MOTORCYCLE', label: 'মোটরসাইকেল চালনা লাইসেন্স' },
+];
+
+const JOB_QUOTA_OPTIONS = [
+  'সাধারণ (General)',
+  'মুক্তিযোদ্ধা (Freedom Fighter)',
+  'শারীরিক প্রতিবন্ধী (Physically Challenged)',
+  'ক্ষুদ্র নৃ-গোষ্ঠী (Ethnic Minority)',
+  'এতিম (Orphan)',
+  'মহিলা (Women)',
+  'আনসার ও ভিডিপি (Ansar VDP)',
+  'বিভাগীয় (Departmental)',
 ];
 
 const normalizeJobCategory = (raw?: string | null): string => {
@@ -159,12 +197,15 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
   const [applicationStartDate, setApplicationStartDate] = useState('');
   const [applicationStartTime, setApplicationStartTime] = useState('রাত ৮:০০ ঘটিকা');
   const [feePaymentDeadline, setFeePaymentDeadline] = useState('');
+  const [examDate, setExamDate] = useState('');
+  const [examDateNote, setExamDateNote] = useState('');
   const [govtFee, setGovtFee] = useState<number>(200);
   const [serviceFee, setServiceFee] = useState<number>(50);
   const [feeRange, setFeeRange] = useState('');
 
   // Links & Media
   const [officialLink, setOfficialLink] = useState('https://alljobs.teletalk.com.bd');
+  const [circularMediaType, setCircularMediaType] = useState<'pdf' | 'image'>('pdf');
   const [circularPdfUrl, setCircularPdfUrl] = useState('');
   const [circularImage, setCircularImage] = useState('');
   const [smsPrefix, setSmsPrefix] = useState('');
@@ -179,19 +220,10 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await fetchAdmin('/api/admin/media', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json().catch(() => ({}));
-      const url = data?.item?.fileUrl || data?.data?.fileUrl || data?.fileUrl;
-      if (res.ok && url) {
-        setLogo(url);
-      } else {
-        setFormError(data?.error || data?.message || 'লোগো আপলোড ব্যর্থ হয়েছে।');
-      }
-    } catch {
-      setFormError('লোগো আপলোড করার সময় নেটওয়ার্ক সমস্যা হয়েছে।');
+      const { uploadedUrl } = await uploadAdminMedia(formData);
+      setLogo(uploadedUrl);
+    } catch (err: any) {
+      setFormError(err?.message || 'লোগো আপলোড করার সময় নেটওয়ার্ক সমস্যা হয়েছে।');
     } finally {
       setIsUploadingLogo(false);
       e.target.value = '';
@@ -207,6 +239,7 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
     'নাগরিকত্ব সনদ ও সদ্য তোলা রঙিন ছবি',
   ]);
   const [quotaRules, setQuotaRules] = useState('');
+  const [allowedQuotas, setAllowedQuotas] = useState<string[]>([]);
   const [applicationInstructions, setApplicationInstructions] = useState('');
   const [selectionProcess, setSelectionProcess] = useState(
     'প্রার্থীদের লিখিত (MCQ / রচনামূলক), প্রয়োজনীয় ক্ষেত্রে ব্যবহারিক ও মৌখিক (ভাইভা) পরীক্ষার মাধ্যমে চূড়ান্তভাবে নির্বাচন করা হবে।'
@@ -218,6 +251,12 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
   const [seoDescription, setSeoDescription] = useState('');
   const [seoKeywords, setSeoKeywords] = useState('');
   const [slug, setSlug] = useState('');
+  const [featuredImage, setFeaturedImage] = useState('');
+  const [ogImage, setOgImage] = useState('');
+  const [schemaMode, setSchemaMode] = useState<'auto' | 'custom'>('auto');
+  const [customSchema, setCustomSchema] = useState('');
+  const [isUploadingFeaturedImg, setIsUploadingFeaturedImg] = useState(false);
+  const [isUploadingOgImg, setIsUploadingOgImg] = useState(false);
 
   // Multi-Positions
   const [positions, setPositions] = useState<JobPosition[]>([createEmptyPosition(200)]);
@@ -235,6 +274,8 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
   // Direct Upload States
   const pdfFileInputRef = useRef<HTMLInputElement | null>(null);
   const imageFileInputRef = useRef<HTMLInputElement | null>(null);
+  const featuredImageInputRef = useRef<HTMLInputElement | null>(null);
+  const ogImageInputRef = useRef<HTMLInputElement | null>(null);
   const [isUploadingPdf, setIsUploadingPdf] = useState(false);
   const [isUploadingCircularImg, setIsUploadingCircularImg] = useState(false);
 
@@ -274,18 +315,20 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
       setMinEducation(job.minEducation || '');
       setMinAge(job.minAge ?? 18);
       setMaxAge(job.maxAge ?? 32);
-      setAgeCutOffDate(job.ageCutOffDate || '');
+      setAgeCutOffDate(toDateInputValue(job.ageCutOffDate) || job.ageCutOffDate || '');
       setAllowThirdDivision(Boolean(job.allowThirdDivision));
       setDistricts(job.districts || 'সকল জেলার যোগ্য প্রার্থীগণ আবেদন করতে পারবেন');
       setJobType((job as any).jobType === 'PRIVATE' ? 'PRIVATE' : 'GOVERNMENT');
       setJobLocation((job as any).jobLocation || '');
       setSubmissionChannel((job as any).submissionChannel || ((job as any).jobType === 'PRIVATE' ? 'assisted' : 'teletalk'));
       setExternalApplyUrl((job as any).externalApplyUrl || '');
-      setDeadline(job.deadline || '');
+      setDeadline(toDateInputValue(job.deadline) || job.deadline || '');
       setDeadlineTime(job.deadlineTime || '');
-      setApplicationStartDate(job.applicationStartDate || '');
+      setApplicationStartDate(toDateInputValue(job.applicationStartDate) || job.applicationStartDate || '');
       setApplicationStartTime(job.applicationStartTime || '');
       setFeePaymentDeadline(job.feePaymentDeadline || '');
+      setExamDate(toDateInputValue((job as any).examDate) || '');
+      setExamDateNote(String((job as any).examDateNote || ''));
       const resolvedGovtFee =
         job.govtFee ??
         (job as any).governmentFee ??
@@ -302,6 +345,7 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
       setOfficialLink(job.officialLink || 'https://alljobs.teletalk.com.bd');
       setCircularPdfUrl(job.circularPdfUrl || '');
       setCircularImage(job.circularImage || '');
+      setCircularMediaType(!job.circularPdfUrl && job.circularImage ? 'image' : 'pdf');
       setSmsPrefix(job.smsPrefix || '');
       setSmsFormat(job.smsFormat || '');
       setBengaliDescription(job.bengaliDescription || '');
@@ -312,6 +356,7 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
           : ['সকল শিক্ষাগত যোগ্যতার সনদপত্র', 'জাতীয় পরিচয়পত্র ও নাগরিকত্ব সনদ']
       );
       setQuotaRules(job.quotaRules || '');
+      setAllowedQuotas(Array.isArray((job as any).allowedQuotas) ? (job as any).allowedQuotas : []);
       setApplicationInstructions((job as any).applicationInstructions || '');
       setSelectionProcess((job as any).selectionProcess || '');
       setFaqItems(job.faqItems && job.faqItems.length > 0 ? job.faqItems : []);
@@ -319,6 +364,10 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
       setSeoDescription(job.seoDescription || '');
       setSeoKeywords(Array.isArray(job.seoKeywords) ? job.seoKeywords.join(', ') : '');
       setSlug(job.slug || '');
+      setFeaturedImage((job as any).featuredImage || '');
+      setOgImage((job as any).ogImage || '');
+      setSchemaMode((job as any).schemaMode === 'custom' ? 'custom' : 'auto');
+      setCustomSchema((job as any).customSchema || '');
       setLogo(job.logo || '');
 
       if (job.positions && job.positions.length > 0) {
@@ -399,38 +448,51 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
         pos.districts
     );
 
-  // Direct Upload Helper for Circular PDF / Image
+  // Direct Upload Helper for Circular PDF / Image / Feature Image / OG Image
   const handleDirectMediaUpload = async (
     file: File | undefined,
-    target: 'pdf' | 'image'
+    target: 'pdf' | 'image' | 'featured' | 'og'
   ) => {
     if (!file) return;
     setFormError(null);
     if (target === 'pdf') setIsUploadingPdf(true);
-    else setIsUploadingCircularImg(true);
+    else if (target === 'image') setIsUploadingCircularImg(true);
+    else if (target === 'featured') setIsUploadingFeaturedImg(true);
+    else setIsUploadingOgImg(true);
 
     try {
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('category', target === 'pdf' ? 'circular-pdf' : 'circular-image');
+      formData.append(
+        'category',
+        target === 'pdf'
+          ? 'circular-pdf'
+          : target === 'image'
+          ? 'circular-image'
+          : target === 'featured'
+          ? 'featured-image'
+          : 'og-image'
+      );
       formData.append('altText', file.name);
 
-      const res = await axiosInstance.post('/api/admin/media', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      const uploadedUrl = res.data?.item?.fileUrl || res.data?.data?.fileUrl;
-      if (!uploadedUrl) throw new Error('আপলোডকৃত ফাইলের লিংক পাওয়া যায়নি।');
+      const { uploadedUrl } = await uploadAdminMedia(formData);
 
       if (target === 'pdf') {
         setCircularPdfUrl(uploadedUrl);
-      } else {
+      } else if (target === 'image') {
         setCircularImage(uploadedUrl);
+      } else if (target === 'featured') {
+        setFeaturedImage(uploadedUrl);
+      } else {
+        setOgImage(uploadedUrl);
       }
     } catch (err: any) {
-      setFormError(err?.response?.data?.message || err?.message || 'ফাইল আপলোড ব্যর্থ হয়েছে।');
+      setFormError(err?.message || 'ফাইল আপলোড ব্যর্থ হয়েছে।');
     } finally {
       if (target === 'pdf') setIsUploadingPdf(false);
-      else setIsUploadingCircularImg(false);
+      else if (target === 'image') setIsUploadingCircularImg(false);
+      else if (target === 'featured') setIsUploadingFeaturedImg(false);
+      else setIsUploadingOgImg(false);
     }
   };
 
@@ -456,16 +518,17 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
     try {
       let data: any = null;
       if (aiInputMode === 'file' && uploadedPdfFile) {
+        const sessionOk = await ensureAdminSession();
+        if (!sessionOk) {
+          throw new Error('আপনার অ্যাডমিন সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে পুনরায় লগইন করুন।');
+        }
         const formData = new FormData();
         formData.append('file', uploadedPdfFile);
-        const authHeaders = getAdminHeaders();
-        const res = await fetch('/api/admin/spider/upload-pdf-parse', {
+        const res = await fetchAdmin('/api/admin/spider/upload-pdf-parse', {
           method: 'POST',
-          headers: authHeaders.Authorization ? { Authorization: authHeaders.Authorization } : undefined,
-          credentials: 'include',
           body: formData,
         });
-        data = await res.json();
+        data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
           throw new Error(data.message || data.error || 'PDF পার্স করতে ব্যর্থ হয়েছে');
         }
@@ -495,10 +558,10 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
         if (parsed.minEducation) setMinEducation(parsed.minEducation);
         if (parsed.minAge) setMinAge(Number(parsed.minAge));
         if (parsed.maxAge) setMaxAge(Number(parsed.maxAge));
-        if (parsed.ageCutOffDate) setAgeCutOffDate(parsed.ageCutOffDate);
+        if (parsed.ageCutOffDate) setAgeCutOffDate(toDateInputValue(parsed.ageCutOffDate) || parsed.ageCutOffDate);
         if (parsed.districts) setDistricts(parsed.districts);
-        if (parsed.deadline) setDeadline(parsed.deadline);
-        if (parsed.applicationStartDate) setApplicationStartDate(parsed.applicationStartDate);
+        if (parsed.deadline) setDeadline(toDateInputValue(parsed.deadline) || parsed.deadline);
+        if (parsed.applicationStartDate) setApplicationStartDate(toDateInputValue(parsed.applicationStartDate) || parsed.applicationStartDate);
         if (parsed.govtFee) setGovtFee(Number(parsed.govtFee));
         if (parsed.feeRange) setFeeRange(parsed.feeRange);
         if (parsed.officialLink) setOfficialLink(parsed.officialLink);
@@ -610,12 +673,21 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
         jobType,
         jobLocation: jobLocation.trim() || undefined,
         submissionChannel,
-        externalApplyUrl: externalApplyUrl.trim() || undefined,
+        externalApplyUrl: (() => {
+          const raw = externalApplyUrl.trim();
+          if (!raw) return undefined;
+          if (submissionChannel === 'email') {
+            return raw.toLowerCase().startsWith('mailto:') ? raw : `mailto:${raw}`;
+          }
+          return raw;
+        })(),
         deadline: deadline.trim(),
         deadlineTime: deadlineTime.trim() || undefined,
         applicationStartDate: applicationStartDate.trim() || undefined,
         applicationStartTime: applicationStartTime.trim() || undefined,
         feePaymentDeadline: feePaymentDeadline.trim() || undefined,
+        examDate: examDate.trim(),
+        examDateNote: examDateNote.trim(),
         govtFee: Number(govtFee) || 0,
         governmentFee: Number(govtFee) || 0,
         serviceFee: Number(serviceFee) || 0,
@@ -638,6 +710,7 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
             : ['বিজ্ঞপ্তি অনুযায়ী প্রয়োজনীয় শিক্ষাগত যোগ্যতা ও বয়সসীমা প্রযোজ্য।'],
         documentsRequired: validDocuments.length > 0 ? validDocuments : undefined,
         quotaRules: quotaRules.trim() || undefined,
+        allowedQuotas,
         applicationInstructions: applicationInstructions.trim() || undefined,
         selectionProcess: selectionProcess.trim() || undefined,
         faqItems: validFaqs.length > 0 ? validFaqs : undefined,
@@ -646,6 +719,10 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
           seoDescription.trim() || `${organization}-এ মোট ${totalPostsCount} পদে নতুন নিয়োগ বিজ্ঞপ্তি।`,
         seoKeywords: parsedKeywords.length > 0 ? parsedKeywords : undefined,
         slug: slug.trim() || undefined,
+        featuredImage: featuredImage.trim() || undefined,
+        ogImage: ogImage.trim() || undefined,
+        schemaMode,
+        customSchema: schemaMode === 'custom' && customSchema.trim() ? customSchema.trim() : undefined,
         status: publishImmediately ? 'OPEN' : 'DRAFT',
         positions:
           validPositions.length > 0
@@ -1061,18 +1138,18 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                 <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
                   <h2 className="text-sm font-black text-slate-800 flex items-center gap-2 border-b border-slate-100 pb-3">
                     <Calendar className="w-4 h-4 text-emerald-600" />
-                    <span>২. সময়সীমা, ৭২ ঘণ্টার ফি উইন্ডো ও বয়স শর্ত</span>
+                    <span>২. সময়সীমা ও বয়স শর্ত</span>
                   </h2>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="space-y-1">
                       <label className="text-xs font-bold text-slate-700">আবেদন শুরুর তারিখ</label>
                       <input
-                        type="text"
-                        value={applicationStartDate}
+                        type="date"
+                        value={toDateInputValue(applicationStartDate)}
                         onChange={(e) => setApplicationStartDate(e.target.value)}
-                        placeholder="যেমন: ০৩/১১/২০২৬"
-                        className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-semibold"
+                        onClick={openNativeDatePicker}
+                        className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-semibold bg-white cursor-pointer"
                       />
                     </div>
                     <div className="space-y-1">
@@ -1091,22 +1168,23 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                     <div className="space-y-1">
                       <label className="text-xs font-bold text-slate-700">বয়স কাট-অফ তারিখ</label>
                       <input
-                        type="text"
-                        value={ageCutOffDate}
+                        type="date"
+                        value={toDateInputValue(ageCutOffDate)}
                         onChange={(e) => setAgeCutOffDate(e.target.value)}
-                        placeholder="যেমন: ০১/১১/২০২৬"
-                        className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-semibold"
+                        onClick={openNativeDatePicker}
+                        className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-semibold bg-white cursor-pointer"
                       />
                     </div>
 
                     <div className="space-y-1">
                       <label className="text-xs font-bold text-slate-700">আবেদনের শেষ তারিখ *</label>
                       <input
-                        type="text"
-                        value={deadline}
+                        type="date"
+                        required
+                        value={toDateInputValue(deadline)}
                         onChange={(e) => setDeadline(e.target.value)}
-                        placeholder="যেমন: ২৩/১১/২০২৬"
-                        className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-semibold"
+                        onClick={openNativeDatePicker}
+                        className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-semibold bg-white cursor-pointer"
                       />
                     </div>
                     <div className="space-y-1">
@@ -1119,16 +1197,6 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                         value={deadlineTime}
                         onChange={(e) => setDeadlineTime(e.target.value)}
                         placeholder="যেমন: রাত ৮:০০ ঘটিকা"
-                        className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-medium"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-slate-700">৭২ ঘণ্টার ফি জমার শেষ সময়</label>
-                      <input
-                        type="text"
-                        value={feePaymentDeadline}
-                        onChange={(e) => setFeePaymentDeadline(e.target.value)}
-                        placeholder="যেমন: ২৬/১১/২০২৬ রাত ৮:০০ ঘটিকা"
                         className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-medium"
                       />
                     </div>
@@ -1186,6 +1254,28 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                       />
                     </div>
 
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">পরীক্ষার তারিখ (ঐচ্ছিক)</label>
+                      <input
+                        type="date"
+                        value={toDateInputValue(examDate)}
+                        onChange={(e) => setExamDate(e.target.value)}
+                        onClick={openNativeDatePicker}
+                        className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-semibold bg-white cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1">
+                      <label className="text-xs font-bold text-slate-700">পরীক্ষার তারিখ সংক্রান্ত নোট (ঐচ্ছিক)</label>
+                      <input
+                        type="text"
+                        value={examDateNote}
+                        onChange={(e) => setExamDateNote(e.target.value)}
+                        placeholder="যেমন: লিখিত পরীক্ষা সকাল ১০টায়, কেন্দ্র ঢাকা (প্রবেশপত্র প্রকাশ সাপেক্ষে)"
+                        className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-medium"
+                      />
+                    </div>
+
                     <div className="sm:col-span-2 space-y-1">
                       <label className="text-xs font-bold text-slate-700">সার্বিক প্রযোজ্য জেলা (একাধিক নির্বাচনযোগ্য)</label>
                       <DistrictMultiSelect
@@ -1234,15 +1324,46 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                       />
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-slate-700">External Apply URL (প্রাইভেট লিংক)</label>
-                      <input
-                        type="url"
-                        value={externalApplyUrl}
-                        onChange={(e) => setExternalApplyUrl(e.target.value)}
-                        placeholder="https://jobs.bdjobs.com/..."
-                        className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-mono"
-                      />
+                    <div className="sm:col-span-2 space-y-1">
+                      {submissionChannel === 'email' ? (
+                        <>
+                          <label className="text-xs font-bold text-slate-700">HR ইমেইল ঠিকানা (Email Apply)</label>
+                          <input
+                            type="email"
+                            value={externalApplyUrl.replace(/^mailto:/i, '')}
+                            onChange={(e) => setExternalApplyUrl(e.target.value)}
+                            placeholder="hr@company.com"
+                            className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-mono bg-white"
+                          />
+                          <p className="text-[11px] text-slate-500">
+                            পাবলিক পেজে ক্লিক করলে সরাসরি এই ইমেইলে আবেদন করার (`mailto:`) অপশন খুলবে।
+                          </p>
+                        </>
+                      ) : submissionChannel === 'teletalk' ? (
+                        <>
+                          <label className="text-xs font-bold text-slate-700">অফিশিয়াল টেলিটক লিংক (Teletalk Apply URL)</label>
+                          <input
+                            type="url"
+                            value={officialLink}
+                            onChange={(e) => setOfficialLink(e.target.value)}
+                            placeholder="https://alljobs.teletalk.com.bd"
+                            className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-mono bg-white"
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <label className="text-xs font-bold text-slate-700">
+                            আবেদনের লিংক ({submissionChannel === 'assisted' ? 'Bdjobs / ক্যারিয়ার পোর্টাল — অ্যাসিস্টেড' : 'এক্সটার্নাল পোর্টাল URL'})
+                          </label>
+                          <input
+                            type="url"
+                            value={externalApplyUrl}
+                            onChange={(e) => setExternalApplyUrl(e.target.value)}
+                            placeholder="https://jobs.bdjobs.com/..."
+                            className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-mono bg-white"
+                          />
+                        </>
+                      )}
                     </div>
                   </div>
                 </section>
@@ -1331,12 +1452,25 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                             </div>
                             <div className="space-y-1">
                               <label className="text-[11px] font-bold text-slate-600">গ্রেড</label>
-                              <input
-                                type="text"
+                              <CustomSelect
                                 value={pos.grade || ''}
-                                onChange={(e) => handleUpdatePosition(idx, 'grade', e.target.value)}
-                                placeholder="যেমন: ৯ম গ্রেড"
-                                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white font-medium"
+                                onChange={(val: string) => {
+                                  const matched = NATIONAL_PAY_SCALE_GRADES.find((g) => g.value === val);
+                                  setPositions((prev) =>
+                                    prev.map((p, i) =>
+                                      i === idx
+                                        ? { ...p, grade: val, ...(matched ? { salary: matched.salary } : {}) }
+                                        : p,
+                                    ),
+                                  );
+                                }}
+                                placeholder="গ্রেড নির্বাচন করুন"
+                                options={[
+                                  ...NATIONAL_PAY_SCALE_GRADES.map((g) => ({ value: g.value, label: g.label })),
+                                  ...(pos.grade && !NATIONAL_PAY_SCALE_GRADES.some((g) => g.value === pos.grade)
+                                    ? [{ value: pos.grade, label: pos.grade }]
+                                    : []),
+                                ]}
                               />
                             </div>
                             <div className="space-y-1">
@@ -1544,18 +1678,86 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
             {/* TAB: REQUIREMENTS, QUOTA & DOCUMENTS */}
             {activeTab === 'requirements' && (
               <div className="space-y-6">
-                <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-3">
-                  <h2 className="text-sm font-black text-slate-800 flex items-center gap-2 border-b border-slate-100 pb-3">
-                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                    <span>কোটা, বিভাগীয় ছাড় ও বিশেষ নিয়মাবলী</span>
-                  </h2>
-                  <textarea
-                    rows={4}
-                    value={quotaRules}
-                    onChange={(e) => setQuotaRules(e.target.value)}
-                    placeholder="যেমন: মুক্তিযোদ্ধা, প্রতিবন্ধী ও ক্ষুদ্র নৃ-গোষ্ঠী কোটায় বয়স ও পদ সংরক্ষণ; বিভাগীয় প্রার্থীদের বয়স ৪০ বছর পর্যন্ত শিথিলযোগ্য; একজন প্রার্থী একটি বা একাধিক পদে আবেদন করতে পারবেন কি না..."
-                    className="w-full p-3.5 text-xs rounded-xl border border-slate-300 leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
+                <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <h2 className="text-sm font-black text-slate-800 flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                      <span>কোটা, বিভাগীয় ছাড় ও বিশেষ নিয়মাবলী</span>
+                    </h2>
+                    {allowedQuotas.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                        {toBn(allowedQuotas.length)}টি কোটা নির্বাচিত
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-slate-700">
+                        প্রযোজ্য কোটা নির্বাচন করুন (একাধিক নির্বাচনযোগ্য)
+                      </label>
+                      <div className="flex items-center gap-2 text-[11px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setAllowedQuotas([...JOB_QUOTA_OPTIONS])}
+                          className="text-emerald-700 hover:underline cursor-pointer"
+                        >
+                          সব নির্বাচন
+                        </button>
+                        {allowedQuotas.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setAllowedQuotas([])}
+                            className="text-slate-500 hover:text-rose-600 hover:underline cursor-pointer"
+                          >
+                            রিসেট
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {JOB_QUOTA_OPTIONS.map((quotaLabel) => {
+                        const isChecked = allowedQuotas.includes(quotaLabel);
+                        return (
+                          <label
+                            key={quotaLabel}
+                            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors select-none ${
+                              isChecked
+                                ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                                : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/40'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() =>
+                                setAllowedQuotas((prev) =>
+                                  prev.includes(quotaLabel)
+                                    ? prev.filter((q) => q !== quotaLabel)
+                                    : [...prev, quotaLabel]
+                                )
+                              }
+                              className="w-4 h-4 accent-emerald-600 rounded shrink-0"
+                            />
+                            <span className="leading-snug">{quotaLabel}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700">
+                      কোটা ও বিভাগীয় ছাড় সংক্রান্ত বিস্তারিত নোট
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={quotaRules}
+                      onChange={(e) => setQuotaRules(e.target.value)}
+                      placeholder="যেমন: মুক্তিযোদ্ধা, প্রতিবন্ধী ও ক্ষুদ্র নৃ-গোষ্ঠী কোটায় বয়স ও পদ সংরক্ষণ; বিভাগীয় প্রার্থীদের বয়স ৪০ বছর পর্যন্ত শিথিলযোগ্য; একজন প্রার্থী একটি বা একাধিক পদে আবেদন করতে পারবেন কি না..."
+                      className="w-full p-3.5 text-xs rounded-xl border border-slate-300 leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                  </div>
                 </section>
 
                 <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-3">
@@ -1685,107 +1887,101 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                     />
                   </div>
 
-                  {/* Direct PDF Upload + URL */}
-                  <div className="sm:col-span-2 space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700">মূল সার্কুলার PDF (URL বা সরাসরি আপলোড)</label>
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        type="text"
-                        value={circularPdfUrl}
-                        onChange={(e) => setCircularPdfUrl(e.target.value)}
-                        placeholder="https://...pdf অথবা আপলোড বাটন ব্যবহার করুন"
-                        className="flex-1 min-w-[220px] px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-mono"
+                  {/* Dropdown: Circular PDF or Image */}
+                  <div className="sm:col-span-2 space-y-2.5">
+                    <div className="space-y-1 max-w-xs">
+                      <label className="text-xs font-bold text-slate-700">মূল সার্কুলার ফাইলের ধরন</label>
+                      <CustomSelect
+                        value={circularMediaType}
+                        onChange={(val) => setCircularMediaType(val === 'image' ? 'image' : 'pdf')}
+                        options={[
+                          { value: 'pdf', label: 'PDF ফাইল' },
+                          { value: 'image', label: 'ইমেজ / ব্যানার' },
+                        ]}
                       />
-                      <input
-                        ref={pdfFileInputRef}
-                        type="file"
-                        accept=".pdf,application/pdf"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          handleDirectMediaUpload(file, 'pdf');
-                        }}
-                      />
-                      <button
-                        type="button"
-                        disabled={isUploadingPdf}
-                        onClick={() => pdfFileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                      >
-                        {isUploadingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                        <span>{isUploadingPdf ? 'আপলোড হচ্ছে...' : 'PDF আপলোড'}</span>
-                      </button>
                     </div>
-                  </div>
 
-                  {/* Direct Circular Image Upload + URL */}
-                  <div className="sm:col-span-2 space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700">সার্কুলার ইমেজ / ব্যানার (URL বা সরাসরি আপলোড)</label>
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        type="text"
-                        value={circularImage}
-                        onChange={(e) => setCircularImage(e.target.value)}
-                        placeholder="https://...jpg অথবা আপলোড বাটন ব্যবহার করুন"
-                        className="flex-1 min-w-[220px] px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-mono"
-                      />
-                      <input
-                        ref={imageFileInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          handleDirectMediaUpload(file, 'image');
-                        }}
-                      />
-                      <button
-                        type="button"
-                        disabled={isUploadingCircularImg}
-                        onClick={() => imageFileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                      >
-                        {isUploadingCircularImg ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <ImageIcon className="w-3.5 h-3.5" />
+                    {circularMediaType === 'pdf' ? (
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-slate-700">মূল সার্কুলার PDF (URL বা সরাসরি আপলোড)</label>
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            type="text"
+                            value={circularPdfUrl}
+                            onChange={(e) => setCircularPdfUrl(e.target.value)}
+                            placeholder="https://...pdf অথবা আপলোড বাটন ব্যবহার করুন"
+                            className="flex-1 min-w-[220px] px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-mono"
+                          />
+                          <input
+                            ref={pdfFileInputRef}
+                            type="file"
+                            accept=".pdf,application/pdf"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              handleDirectMediaUpload(file, 'pdf');
+                            }}
+                          />
+                          <button
+                            type="button"
+                            disabled={isUploadingPdf}
+                            onClick={() => pdfFileInputRef.current?.click()}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            {isUploadingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                            <span>{isUploadingPdf ? 'আপলোড হচ্ছে...' : 'PDF আপলোড'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-slate-700">সার্কুলার ইমেজ / ব্যানার (URL বা সরাসরি আপলোড)</label>
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            type="text"
+                            value={circularImage}
+                            onChange={(e) => setCircularImage(e.target.value)}
+                            placeholder="https://...jpg অথবা আপলোড বাটন ব্যবহার করুন"
+                            className="flex-1 min-w-[220px] px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-mono"
+                          />
+                          <input
+                            ref={imageFileInputRef}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              handleDirectMediaUpload(file, 'image');
+                            }}
+                          />
+                          <button
+                            type="button"
+                            disabled={isUploadingCircularImg}
+                            onClick={() => imageFileInputRef.current?.click()}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            {isUploadingCircularImg ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ImageIcon className="w-3.5 h-3.5" />
+                            )}
+                            <span>{isUploadingCircularImg ? 'আপলোড হচ্ছে...' : 'ছবি আপলোড'}</span>
+                          </button>
+                        </div>
+                        {circularImage && (
+                          <div className="mt-2 p-2 rounded-xl border border-slate-200 bg-slate-50 w-fit">
+                            <img
+                              src={circularImage}
+                              alt="Circular preview"
+                              className="max-h-36 rounded-lg object-contain"
+                            />
+                          </div>
                         )}
-                        <span>{isUploadingCircularImg ? 'আপলোড হচ্ছে...' : 'ছবি আপলোড'}</span>
-                      </button>
-                    </div>
-                    {circularImage && (
-                      <div className="mt-2 p-2 rounded-xl border border-slate-200 bg-slate-50 w-fit">
-                        <img
-                          src={circularImage}
-                          alt="Circular preview"
-                          className="max-h-36 rounded-lg object-contain"
-                        />
                       </div>
                     )}
                   </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">ধাপে ধাপে আবেদন ও ছবি-স্বাক্ষর নির্দেশিকা</label>
-                  <textarea
-                    rows={5}
-                    value={applicationInstructions}
-                    onChange={(e) => setApplicationInstructions(e.target.value)}
-                    placeholder="১. অনলাইনে আবেদন...\n২. রঙিন ছবি ৩০০x৩০০ ও স্বাক্ষর ৩০০x৮০ পিক্সেল...\n৩. ৭২ ঘণ্টার মধ্যে ফি পরিশোধ..."
-                    className="w-full p-3.5 text-xs rounded-xl border border-slate-300 leading-relaxed"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">পরীক্ষা পদ্ধতি ও মানবন্টন (Selection Process)</label>
-                  <textarea
-                    rows={3}
-                    value={selectionProcess}
-                    onChange={(e) => setSelectionProcess(e.target.value)}
-                    className="w-full p-3.5 text-xs rounded-xl border border-slate-300 leading-relaxed"
-                  />
                 </div>
               </section>
             )}
@@ -1902,6 +2098,118 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                       placeholder="govt job circular 2026, teletalk apply, ndr circular"
                       className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300"
                     />
+                  </div>
+
+                  {/* Feature Image */}
+                  <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                    <label className="text-xs font-bold text-slate-700">Feature Image (ফিচার ছবি)</label>
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        value={featuredImage}
+                        onChange={(e) => setFeaturedImage(e.target.value)}
+                        placeholder="https://...jpg (ফাঁকা রাখলে সার্কুলার ইমেজ ব্যবহৃত হবে)"
+                        className="flex-1 min-w-[220px] px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-mono"
+                      />
+                      <input
+                        ref={featuredImageInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          handleDirectMediaUpload(file, 'featured');
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={isUploadingFeaturedImg}
+                        onClick={() => featuredImageInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {isUploadingFeaturedImg ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageIcon className="w-3.5 h-3.5" />}
+                        <span>{isUploadingFeaturedImg ? 'আপলোড হচ্ছে...' : 'ছবি আপলোড'}</span>
+                      </button>
+                    </div>
+                    {featuredImage && (
+                      <div className="mt-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50 w-fit">
+                        <img src={featuredImage} alt="Feature preview" className="max-h-28 rounded-lg object-contain" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* OG Image */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700">OG Image (Facebook / WhatsApp শেয়ার ছবি — ১২০০×৬৩০)</label>
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        value={ogImage}
+                        onChange={(e) => setOgImage(e.target.value)}
+                        placeholder="https://...jpg (ফাঁকা রাখলে অটো Feature Image নেবে)"
+                        className="flex-1 min-w-[220px] px-3.5 py-2 text-xs rounded-xl border border-slate-300 font-mono"
+                      />
+                      <input
+                        ref={ogImageInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          handleDirectMediaUpload(file, 'og');
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={isUploadingOgImg}
+                        onClick={() => ogImageInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {isUploadingOgImg ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageIcon className="w-3.5 h-3.5" />}
+                        <span>{isUploadingOgImg ? 'আপলোড হচ্ছে...' : 'ছবি আপলোড'}</span>
+                      </button>
+                    </div>
+                    {ogImage && (
+                      <div className="mt-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50 w-fit">
+                        <img src={ogImage} alt="OG preview" className="max-h-28 rounded-lg object-contain" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Schema Auto Selection */}
+                  <div className="space-y-2 pt-2 border-t border-slate-100">
+                    <div className="space-y-1 max-w-sm">
+                      <label className="text-xs font-bold text-slate-700">Schema (JSON-LD) মোড</label>
+                      <CustomSelect
+                        value={schemaMode}
+                        onChange={(val) => setSchemaMode(val === 'custom' ? 'custom' : 'auto')}
+                        options={[
+                          { value: 'auto', label: 'অটো JobPosting স্কিমা (সুপারিশকৃত)' },
+                          { value: 'custom', label: 'কাস্টম JSON-LD স্কিমা' },
+                        ]}
+                      />
+                    </div>
+                    {schemaMode === 'auto' ? (
+                      <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/60 text-[11px] text-emerald-900 space-y-1">
+                        <div className="font-bold">অটো-জেনারেটেড স্কিমা সক্রিয় আছে</div>
+                        <p className="text-emerald-800">
+                          পাবলিক জব পেজে স্বয়ংক্রিয়ভাবে <strong>JobPosting</strong>, <strong>BreadcrumbList</strong>, <strong>FAQPage</strong> ও <strong>Speakable</strong> স্কিমা (Feature Image ও OG Image সহ) যুক্ত হবে।
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-slate-700">কাস্টম JSON-LD (সঠিক JSON ফরম্যাটে দিন; ভুল হলে অটো স্কিমা ব্যবহৃত হবে)</label>
+                        <textarea
+                          rows={6}
+                          value={customSchema}
+                          onChange={(e) => setCustomSchema(e.target.value)}
+                          placeholder={'{\n  "@context": "https://schema.org",\n  "@type": "JobPosting",\n  "title": "..."\n}'}
+                          className="w-full p-3 text-xs rounded-xl border border-slate-300 font-mono leading-relaxed"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               </section>
@@ -2085,6 +2393,12 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                     {ageCutOffDate || 'নির্ধারিত নয়'}
                   </p>
                 </div>
+                {examDate && (
+                  <div className="col-span-2 p-2.5 rounded-xl bg-sky-50 border border-sky-200">
+                    <p className="text-[10px] text-sky-700 font-bold">পরীক্ষার তারিখ</p>
+                    <p className="font-black text-sky-900 mt-0.5">{examDate}</p>
+                  </div>
+                )}
               </div>
 
               <div className="pt-2 border-t border-slate-100 space-y-1.5 text-xs text-slate-600">
@@ -2092,12 +2406,6 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                   <span>৩য় বিভাগ গ্রহণযোগ্য:</span>
                   <span className="font-bold text-slate-800">{allowThirdDivision ? 'হ্যাঁ' : 'না'}</span>
                 </div>
-                {feePaymentDeadline && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span>৭২ ঘণ্টা ফি শেষ:</span>
-                    <span className="font-bold text-slate-800 text-right">{feePaymentDeadline}</span>
-                  </div>
-                )}
                 {smsPrefix && (
                   <div className="flex items-center justify-between">
                     <span>টেলিটক কোড:</span>
