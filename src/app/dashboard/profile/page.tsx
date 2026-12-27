@@ -604,7 +604,7 @@ function ProfilePageContent() {
     }
 
     const normalizedNid = toEnDigits(String(profile.nid || '')).replace(/\D/g, '');
-    if (![10, 13, 17].includes(normalizedNid.length)) {
+    if (normalizedNid.length > 0 && ![10, 13, 17].includes(normalizedNid.length)) {
       showError('অনুগ্রহ করে সঠিক ১০, ১৩ অথবা ১৭ ডিজিটের জাতীয় পরিচয়পত্র (NID) নম্বর দিন।', 'অবৈধ NID নম্বর');
       return;
     }
@@ -1212,7 +1212,7 @@ function ProfilePageContent() {
       <div key={activeTab} className="animate-fluid-tab">
       {/* Tab 1: Personal Information */}
       {activeTab === 'personal' && (
-        <form onSubmit={handleSaveProfile} className="bg-white/90 backdrop-blur-md p-6 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs space-y-6" suppressHydrationWarning>
+        <form noValidate onSubmit={handleSaveProfile} className="bg-white/90 backdrop-blur-md p-6 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs space-y-6" suppressHydrationWarning>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
             <div className="md:col-span-2">
               <UsernameAvailabilityInput
@@ -1226,36 +1226,33 @@ function ProfilePageContent() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="font-bold text-slate-700">পূর্ণ নাম (ইংরেজি ক্যাপিটাল লেটার)<RequiredStar /></label>
+              <label className="font-bold text-slate-700">পূর্ণ নাম (ইংরেজি ক্যাপিটাল লেটার)</label>
               <Input
                 type="text"
                 value={profile.name ?? ''}
                 onChange={(e) => setProfile({ ...profile, name: e.target.value.toUpperCase() })}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15 focus:bg-white outline-none"
-                required
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="font-bold text-slate-700">পূর্ণ নাম (বাংলায়)<RequiredStar /></label>
+              <label className="font-bold text-slate-700">পূর্ণ নাম (বাংলায়)</label>
               <Input
                 type="text"
                 value={profile.nameBn ?? ''}
                 onChange={(e) => setProfile({ ...profile, nameBn: e.target.value })}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15 focus:bg-white outline-none"
-                required
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="font-bold text-slate-700">পিতার নাম (ইংরেজি ক্যাপিটাল)<RequiredStar /></label>
+              <label className="font-bold text-slate-700">পিতার নাম (ইংরেজি ক্যাপিটাল)</label>
               <Input
                 type="text"
                 value={profile.fatherName ?? ''}
                 onChange={(e) => setProfile({ ...profile, fatherName: e.target.value.toUpperCase() })}
                 placeholder="MD. ABDUR RAHMAN"
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15 focus:bg-white outline-none"
-                required
               />
             </div>
 
@@ -1271,14 +1268,13 @@ function ProfilePageContent() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="font-bold text-slate-700">মাতার নাম (ইংরেজি ক্যাপিটাল)<RequiredStar /></label>
+              <label className="font-bold text-slate-700">মাতার নাম (ইংরেজি ক্যাপিটাল)</label>
               <Input
                 type="text"
                 value={profile.motherName ?? ''}
                 onChange={(e) => setProfile({ ...profile, motherName: e.target.value.toUpperCase() })}
                 placeholder="FATEMA BEGUM"
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15 focus:bg-white outline-none"
-                required
               />
             </div>
 
@@ -1300,7 +1296,7 @@ function ProfilePageContent() {
               }`}
             >
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <label className="font-bold text-slate-700">জন্ম তারিখ<RequiredStar /></label>
+                <label className="font-bold text-slate-700">জন্ম তারিখ</label>
                 <div className="flex items-center gap-1.5">
                   <span data-testid="profile-min-age-badge" className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
                     ন্যূনতম বয়স: ১৮ বছর
@@ -1317,19 +1313,17 @@ function ProfilePageContent() {
                 value={profile.dob ?? ''}
                 onChange={(e) => setProfile({ ...profile, dob: e.target.value })}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15 focus:bg-white outline-none"
-                required
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="font-bold text-slate-700">প্রার্থীর জাতীয় পরিচয়পত্র (NID / Smart Card)<RequiredStar /></label>
+              <label className="font-bold text-slate-700">প্রার্থীর জাতীয় পরিচয়পত্র (NID / Smart Card)</label>
               <Input
                 type="text"
                 value={profile.nid ?? ''}
                 onChange={(e) => setProfile({ ...profile, nid: e.target.value })}
                 placeholder="১০, ১৩ বা ১৭ ডিজিটের NID নম্বর"
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15 focus:bg-white outline-none font-mono"
-                required
               />
             </div>
 
@@ -1356,24 +1350,22 @@ function ProfilePageContent() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="font-bold text-slate-700">মোবাইল নম্বর (এসএমএস প্রাপ্তির জন্য)<RequiredStar /></label>
+              <label className="font-bold text-slate-700">মোবাইল নম্বর (এসএমএস প্রাপ্তির জন্য)</label>
               <Input
                 type="tel"
                 value={profile.phone ?? ''}
                 onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15 focus:bg-white outline-none"
-                required
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="font-bold text-slate-700">ইমেইল ঠিকানা<RequiredStar /></label>
+              <label className="font-bold text-slate-700">ইমেইল ঠিকানা</label>
               <Input
                 type="email"
                 value={profile.email ?? ''}
                 onChange={(e) => setProfile({ ...profile, email: e.target.value })}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15 focus:bg-white outline-none"
-                required
               />
             </div>
 
@@ -1384,7 +1376,7 @@ function ProfilePageContent() {
               }`}
             >
               <div className="flex items-center justify-between">
-                <label className="font-bold text-slate-700">নিজ জেলা (Home District — কোটা ও যোগ্যতায় জরুরি)<RequiredStar /></label>
+                <label className="font-bold text-slate-700">নিজ জেলা (Home District — কোটা ও যোগ্যতায় জরুরি)</label>
                 <button
                   type="button"
                   onClick={() => setHomeDistrictCustomMode(!homeDistrictCustomMode)}
@@ -1400,7 +1392,6 @@ function ProfilePageContent() {
                   onChange={(e) => setProfile({ ...profile, district: e.target.value })}
                   placeholder="যেমন: ঢাকা, বগুড়া, নোয়াখালী..."
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15 focus:bg-white outline-none"
-                  required
                 />
               ) : (
                 <CustomSelect
@@ -1502,14 +1493,13 @@ function ProfilePageContent() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="font-bold text-slate-700">গ্রাম / রোড / বাসা (Village / Road — English)<RequiredStar /></label>
+                    <label className="font-bold text-slate-700">গ্রাম / রোড / বাসা (Village / Road — English)</label>
                     <Input
                       type="text"
                       value={presentVillageRoad}
                       onChange={(e) => setPresentVillageRoad(e.target.value.toUpperCase())}
                       placeholder="e.g. HOUSE 12, ROAD 5, MIRPUR-10"
                       className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl font-medium focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15 focus:bg-white outline-none text-xs text-slate-900 uppercase font-mono"
-                      required
                     />
                   </div>
 
@@ -1519,7 +1509,7 @@ function ProfilePageContent() {
                       division={presentDivision}
                       district={presentDistrict}
                       upazila={presentThana}
-                      required={true}
+                      required={false}
                       onLocationChange={({ division, district, upazila }) => {
                         setPresentDivision(division);
                         setPresentDistrict(district);
