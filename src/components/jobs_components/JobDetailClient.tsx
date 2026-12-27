@@ -8,7 +8,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { CustomSelect } from '@/components/ui/Select';
 import { BANGLA_MONTHS, BANGLA_MONTH_OPTIONS, QUOTA_AGE_CHECK_OPTIONS } from '@/constants';
-import { toEnDigits } from '@/lib/utils';
+import { formatGradeRange, toEnDigits } from '@/lib/utils';
 import { useParams, useRouter } from 'next/navigation';
 import { 
   Building2, 
@@ -50,7 +50,8 @@ import {
   ArrowUpRight,
   Calculator,
   Image as ImageIcon,
-  Share2
+  Share2,
+  Loader2
 } from 'lucide-react';
 import { FaLandmarkFlag } from 'react-icons/fa6';
 
@@ -293,6 +294,13 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isExamDateModalOpen, setIsExamDateModalOpen] = useState(false);
+  const [proposedExamDate, setProposedExamDate] = useState('');
+  const [proposedExamNote, setProposedExamNote] = useState('');
+  const [proposedExamSourceUrl, setProposedExamSourceUrl] = useState('');
+  const [isSubmittingExamDate, setIsSubmittingExamDate] = useState(false);
+  const [examDateError, setExamDateError] = useState<string | null>(null);
+  const [examDateSuccess, setExamDateSuccess] = useState<string | null>(null);
 
   // Auto-scroll active circular page pill into center view (only horizontally inside tab bar)
   const pageTabsContainerRef = useRef<HTMLDivElement>(null);
@@ -523,10 +531,17 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
     };
   }, [birthDay, birthMonth, birthYear, selectedQuota, job.minAge, job.maxAge, job.ageCutOffDate, job.deadline]);
 
+  const normalizeApplyHref = (rawInput: string): string => {
+    const raw = rawInput.trim();
+    if (!raw) return '';
+    if (/^(mailto:|https?:\/\/)/i.test(raw) || raw.startsWith('/') || raw.startsWith('#')) return raw;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) return `mailto:${raw}`;
+    return `https://${raw}`;
+  };
+
   const resolvedOfficialLink = useMemo(() => {
     const raw = String(job.officialLink || (job as any).sourceUrl || '').trim();
-    if (!raw) return '';
-    return /^https?:\/\//i.test(raw) || raw.startsWith('/') ? raw : `https://${raw}`;
+    return normalizeApplyHref(raw);
   }, [job]);
 
   // Clean official hostname / subdomain for direct apply CTA
@@ -602,7 +617,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
     }
   }, [job, staticExpired]);
 
-  const safeJobGrade = !job.grade || /\?{2,}/.test(String(job.grade)) ? 'সরকারি গ্রেড' : job.grade;
+  const safeJobGrade = formatGradeRange(job.grade, positions, 'সরকারি গ্রেড');
   const isPrivateJob =
     String((job as any).jobType || '').toUpperCase() === 'PRIVATE' ||
     ['external', 'assisted', 'email'].includes(String((job as any).submissionChannel || '').toLowerCase()) ||
@@ -632,7 +647,9 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
       ? Math.max(30, Math.min(50, rawPrivateServiceFee))
       : 50;
   const externalApplyLink =
-    (job as any).externalApplyUrl || resolvedOfficialLink || '#official-gazette-notice';
+    normalizeApplyHref(String((job as any).externalApplyUrl || '')) ||
+    resolvedOfficialLink ||
+    '#official-gazette-notice';
   const jobExperience = (job as any).experience || 'বিজ্ঞপ্তি অনুসারে';
   const jobWorkplace = (job as any).jobLocation || job.districts || 'বাংলাদেশ';
   const formatSafeBnDate = (val?: string) => {
@@ -662,6 +679,60 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
   const formattedPublished = formatSafeBnDate(job.publishedDate) || (job.createdAt ? toBn(formatDateBn(job.createdAt)) : 'চলমান');
   const formattedStart = formatSafeBnDate(job.applicationStartDate) || formattedPublished;
   const formattedCutoff = formatSafeBnDate(job.ageCutOffDate) || formattedDeadline || 'বিজ্ঞপ্তি অনুসারে';
+  const rawExamDate = String((job as any).examDate || '').trim();
+  const rawExamDateNote = String((job as any).examDateNote || '').trim();
+  const formattedExamDate = rawExamDate ? formatSafeBnDate(rawExamDate) : '';
+  const allowedQuotasList: string[] = Array.isArray((job as any).allowedQuotas)
+    ? (job as any).allowedQuotas.map((q: unknown) => String(q || '').trim()).filter(Boolean)
+    : [];
+
+  const openExamDateModal = () => {
+    setExamDateError(null);
+    setExamDateSuccess(null);
+    const ymdMatch = rawExamDate.match(/^(\d{4}-\d{2}-\d{2})/);
+    setProposedExamDate(ymdMatch ? ymdMatch[1] : '');
+    setProposedExamNote('');
+    setProposedExamSourceUrl('');
+    setIsExamDateModalOpen(true);
+  };
+
+  const handleSubmitExamDateProposal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setExamDateError(null);
+    setExamDateSuccess(null);
+
+    if (!proposedExamDate.trim()) {
+      setExamDateError('অনুগ্রহ করে পরীক্ষার তারিখ নির্বাচন করুন।');
+      return;
+    }
+
+    setIsSubmittingExamDate(true);
+    try {
+      const res = await fetch(`/api/jobs/${encodeURIComponent(job.id)}/propose-exam-date`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          examDate: proposedExamDate.trim(),
+          note: proposedExamNote.trim() || undefined,
+          sourceUrl: proposedExamSourceUrl.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.message || data?.error || 'পরীক্ষার তারিখের প্রস্তাব জমা দেওয়া যায়নি।');
+      }
+      setExamDateSuccess(
+        data?.message || 'ধন্যবাদ! পরীক্ষার তারিখের প্রস্তাবটি অ্যাডমিন যাচাইয়ের জন্য সফলভাবে জমা হয়েছে।'
+      );
+      setProposedExamNote('');
+      setProposedExamSourceUrl('');
+    } catch (err: any) {
+      setExamDateError(err?.message || 'সার্ভারে সংযোগে সমস্যা হয়েছে। অনুগ্রহ করে পরে আবার চেষ্টা করুন।');
+    } finally {
+      setIsSubmittingExamDate(false);
+    }
+  };
   const formattedSalary = toBn(job.salary || 'আলোচনা সাপেক্ষে');
   const gradePhrase = String(safeJobGrade).includes('গ্রেড') ? toBn(safeJobGrade) : `${toBn(safeJobGrade)} গ্রেডের`;
   const salaryPhrase = /স্কেল|আলোচনা|বেতন/.test(formattedSalary)
@@ -792,6 +863,46 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
               initialDaysRemaining={job.daysRemaining}
               className="w-full"
             />
+
+            {/* Exam Date Banner & User Proposal Trigger */}
+            <div className={`rounded-2xl border px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs ${
+              formattedExamDate
+                ? 'bg-sky-50/90 border-sky-200 text-sky-950'
+                : 'bg-slate-50 border-slate-200 text-slate-700'
+            }`}>
+              <div className="flex items-start gap-2 min-w-0">
+                <Calendar className={`w-4 h-4 shrink-0 mt-0.5 ${formattedExamDate ? 'text-sky-700' : 'text-slate-500'}`} />
+                <div className="min-w-0">
+                  {formattedExamDate ? (
+                    <>
+                      <div className="font-bold text-sky-950">
+                        পরীক্ষার তারিখ: <span className="font-black text-sky-800">{formattedExamDate}</span>
+                      </div>
+                      {rawExamDateNote && (
+                        <div className="text-[11px] text-sky-800/90 mt-0.5 break-words">
+                          {rawExamDateNote}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="font-semibold text-slate-700">
+                      পরীক্ষার তারিখ এখনো নির্ধারিত হয়নি
+                    </div>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={openExamDateModal}
+                className={`px-3 py-1.5 rounded-xl font-bold text-[11px] transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                  formattedExamDate
+                    ? 'bg-white hover:bg-sky-100 text-sky-800 border-sky-300'
+                    : 'bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300'
+                }`}
+              >
+                পরীক্ষার তারিখ জানান / আপডেট প্রস্তাব করুন
+              </button>
+            </div>
 
             {/* Mobile Position Selector & Fee Breakdown Card (< lg only) */}
             {hasMultiplePositions && (
@@ -1086,18 +1197,8 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                   </div>
                 </div>
 
-                {/* Actions: Update Profile if ineligible/incomplete, and Dropdown Toggle Button */}
+                {/* Actions: Dropdown Toggle Button (per-item fix links live inside the expanded audit list) */}
                 <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0 w-full sm:w-auto pt-1 sm:pt-0">
-                  {needsProfileUpdate && (
-                    <Link
-                      href={headerFixHref}
-                      className="px-3.5 py-2 bg-rose-700 hover:bg-rose-800 text-white text-xs font-black rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 shrink-0"
-                    >
-                      <span>প্রোফাইল আপডেট করুন</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                  )}
-
                   <button
                     type="button"
                     onClick={() => setShowAuditDetails(!showAuditDetails)}
@@ -1257,7 +1358,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 </th>
                 <td className="sm:w-2/3 px-4 py-2.5 sm:py-3 font-medium text-slate-900">
                   {isPrivateJob
-                    ? `প্রার্থীর বয়স: ${toBn(job.minAge ?? 18)} হতে ${toBn(job.maxAge ?? 35)} বছর • অভিজ্ঞতা: ${jobExperience}`
+                    ? `বয়সসীমা: ${toBn(job.minAge ?? 18)} হতে ${toBn(job.maxAge ?? 35)} বছর • অভিজ্ঞতা: ${jobExperience}`
                     : <>সাধারণ প্রার্থী: {toBn(job.minAge ?? 18)} হতে {toBn(job.maxAge ?? 30)} বছর (কোটা প্রার্থীদের ক্ষেত্রে ৩২ বছর পর্যন্ত শিথিলযোগ্য) • <strong>কাট-অফ ডেট: {formattedCutoff}</strong></>}
                 </td>
               </tr>
@@ -1329,336 +1430,174 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
         </div>
       </div>
 
-      {/* 5. FULL OFFICIAL CIRCULAR CONTENT & GUIDELINES (ড্রপডাউন ও অ্যাকর্ডিয়ন ভিউ) */}
-      <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-sm p-3.5 sm:p-8 space-y-4 sm:space-y-6">
-        
-        {/* Section Header */}
-        <div className="border-b border-slate-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* 5. Standalone Live Age Calculator & Real Admin-Entered Conditions (Zero Hardcoded Boilerplate) */}
+      <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <h2 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
+            <Calculator className="w-5 h-5 text-emerald-700" />
+            <span>আপনার বয়স ও যোগ্যতা যাচাই করুন</span>
+          </h2>
+          <span className="text-xs text-slate-700 bg-slate-100 border border-slate-200 font-semibold px-2.5 py-1 rounded-md">
+            কাট-অফ তারিখ: {formattedCutoff}
+          </span>
+        </div>
+
+        <div className={`grid ${isPrivateJob ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-4'} gap-2.5 text-xs`}>
           <div>
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900 leading-snug">
-              {job.organization} নিয়োগ বিজ্ঞপ্তি ২০২৬ — আবেদন করার বিস্তারিত নিয়ম ও আবশ্যিক শর্তাবলী
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              কর্তৃপক্ষ কর্তৃক জারিকৃত অফিশিয়াল বিজ্ঞপ্তি থেকে সংকলিত নিয়মাবলী ও আবশ্যকীয় নির্দেশনাসমূহ
-            </p>
+            <label className="text-slate-600 font-medium block mb-1">দিন</label>
+            <CustomSelect
+              value={String(birthDay)}
+              onChange={(val) => setBirthDay(val)}
+              options={Array.from({ length: 31 }, (_, i) => i + 1).map((d) => ({
+                value: String(d),
+                label: toBn(d),
+              }))}
+              buttonClassName="h-10 rounded-xl bg-slate-50 border-slate-300 text-slate-900 font-semibold text-sm"
+            />
           </div>
 
-          <button
-            type="button"
-            onClick={toggleAllRules}
-            className="px-4 py-2 bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 hover:border-emerald-300 font-bold text-xs rounded-xl transition-all self-start sm:self-center shrink-0 flex items-center gap-1.5 shadow-2xs"
-          >
-            <span>{openRulesIndices.length === 5 ? 'সবগুলো গুটিয়ে নিন' : 'সবগুলো বিস্তারিত দেখুন'}</span>
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openRulesIndices.length === 5 ? 'rotate-180' : ''}`} />
-          </button>
+          <div>
+            <label className="text-slate-600 font-medium block mb-1">মাস</label>
+            <CustomSelect
+              value={String(birthMonth)}
+              onChange={(val) => setBirthMonth(val)}
+              options={BANGLA_MONTH_OPTIONS}
+              buttonClassName="h-10 rounded-xl bg-slate-50 border-slate-300 text-slate-900 font-semibold text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="text-slate-600 font-medium block mb-1">জন্ম সাল</label>
+            <CustomSelect
+              value={String(birthYear)}
+              onChange={(val) => setBirthYear(val)}
+              options={Array.from({ length: 35 }, (_, i) => 2012 - i).map((y) => ({
+                value: String(y),
+                label: toBn(y),
+              }))}
+              buttonClassName="h-10 rounded-xl bg-slate-50 border-slate-300 text-slate-900 font-semibold text-sm"
+            />
+          </div>
+
+          {!isPrivateJob && (
+            <div className="col-span-3 sm:col-span-1">
+              <label className="text-slate-600 font-medium block mb-1">কোটা</label>
+              <CustomSelect
+                value={selectedQuota}
+                onChange={(val) => setSelectedQuota(val as any)}
+                options={[...QUOTA_AGE_CHECK_OPTIONS]}
+                buttonClassName="h-10 rounded-xl bg-slate-50 border-slate-300 text-slate-900 font-semibold text-sm"
+              />
+            </div>
+          )}
         </div>
 
-        {/* Accordion List for Guidelines */}
-        <div className="space-y-3">
-          {[
-            {
-              id: 0,
-              title: '১. বিজ্ঞপ্তির প্রেক্ষাপট ও আবেদন আহ্বান',
-              content: (
-                <div className="space-y-3 pt-1">
-                  <p className="text-[15px] text-slate-700 leading-relaxed">
-                    {isPrivateJob
-                      ? `${job.organization}-এর অনুমোদিত শূন্য পদসমূহে যোগ্য ও আগ্রহী প্রার্থীদের নিকট হতে অনলাইনে আবেদনপত্র আহ্বান করা যাচ্ছে। আগ্রহী প্রার্থীরা প্রতিষ্ঠানের নির্ধারিত শর্তাবলি পূরণ সাপেক্ষে শেষ সময়ের পূর্বেই আবেদন সম্পন্ন করতে পারবেন।`
-                      : `গণপ্রজাতন্ত্রী বাংলাদেশ সরকারের প্রচলিত নিয়োগ বিধিমালা এবং ${job.organization}-এর রাজস্ব খাতভুক্ত শূন্য পদসমূহে স্থায়ীভাবে জনবল নিয়োগের নিমিত্তে প্রকৃত বাংলাদেশি নাগরিকদের নিকট হতে অনলাইনে দরখাস্ত আহ্বান করা যাচ্ছে। আগ্রহী প্রার্থীরা অনলাইনে নির্ধারিত সময়ের মধ্যে আবেদনপত্র দাখিল করতে পারবেন।`}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-                    <span className="px-3 py-1 bg-slate-100 text-slate-700 font-semibold rounded-lg border border-slate-200 inline-flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-slate-500" /> প্রকাশ: {job.publishedDate || (job.createdAt ? formatDateBn(job.createdAt) : 'চলমান')}
-                    </span>
-                    <span className="px-3 py-1 bg-slate-100 text-slate-700 font-semibold rounded-lg border border-slate-200 inline-flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-slate-500" /> আবেদনের শেষ সময়: {job.deadline}
-                    </span>
-                    <span className="px-3 py-1 bg-slate-100 text-slate-700 font-semibold rounded-lg border border-slate-200 inline-flex items-center gap-1.5">
-                      <FaLandmarkFlag className="w-3.5 h-3.5 text-slate-500" /> মোট শূন্যপদ: {toBn(job.totalPosts)} টি
-                    </span>
-                  </div>
-                </div>
-              )
-            },
-            {
-              id: 1,
-              title: '২. শিক্ষাগত যোগ্যতা ও আবশ্যিক শর্তসমূহ',
-              content: (
-                <div className="pt-1">
-                  <ul className="space-y-2.5 text-[15px] text-slate-700">
-                    {job.requirements && job.requirements.map((req: string, idx: number) => (
-                      <li key={idx} className="flex items-start gap-2.5 bg-slate-50/80 p-3 rounded-2xl border border-slate-100">
-                        <BadgeCheck className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
-                        <span className="leading-relaxed">{req}</span>
-                      </li>
-                    ))}
-                    <li className="flex items-start gap-2.5 bg-slate-50/80 p-3 rounded-2xl border border-slate-100">
-                      <BadgeCheck className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
-                      <span className="leading-relaxed">
-                        শিক্ষা জীবনে কোনো পর্যায়ে ৩য় বিভাগ বা শ্রেণি অথবা সমমানের সিজিপিএ/জিপিএ গ্রহণযোগ্য হবে না।
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2.5 bg-slate-50/80 p-3 rounded-2xl border border-slate-100">
-                      <BadgeCheck className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
-                      <span className="leading-relaxed">
-                        কম্পিউটার অপারেটিং ও এমএস অফিস (ওয়ার্ড, এক্সেল ও পাওয়ারপয়েন্ট) চালনায় সন্তোষজনক ব্যবহারিক জ্ঞান থাকতে হবে।
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2.5 bg-slate-50/80 p-3 rounded-2xl border border-slate-100">
-                      <BadgeCheck className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
-                      <span className="leading-relaxed">
-                        অবতীর্ণ (Appeared) প্রার্থীদের কোনো আবেদনপত্র গ্রহণযোগ্য হবে না; আবেদনের শেষ তারিখের পূর্বেই সংশ্লিষ্ট ডিগ্রি অর্জিত হতে হবে।
-                      </span>
-                    </li>
-                  </ul>
-                </div>
-              )
-            },
-            {
-              id: 2,
-              title: isPrivateJob ? '৩. প্রার্থীর বয়সসীমা ও অভিজ্ঞতার নিয়মাবলী' : '৩. প্রার্থীর বয়সসীমা ও কোটা সম্পর্কিত নিয়মাবলী',
-              content: (
-                <div className="pt-1">
-                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 text-sm text-slate-800">
-                    <div className="flex items-start gap-2">
-                      <AlertCircle className="w-4 h-4 text-slate-600 mt-0.5 flex-shrink-0" />
-                      <span className="font-semibold text-slate-900 leading-relaxed">
-                        <strong>বয়স নির্ধারণের তারিখ:</strong> প্রার্থীর বয়স <strong>{formattedCutoff}</strong> তারিখের হিসেবে ন্যূনতম <strong>{toBn(job.minAge ?? 18)} বছর</strong> এবং সর্বোচ্চ <strong>{toBn(job.maxAge ?? (isPrivateJob ? 35 : 30))} বছর</strong> হতে হবে।
-                      </span>
-                    </div>
-                    {isPrivateJob ? (
-                      <div className="flex items-start gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-700 mt-0.5 flex-shrink-0" />
-                        <span className="leading-relaxed">
-                          <strong>অভিজ্ঞতা ও দক্ষতা:</strong> বেসরকারি ও কর্পোরেট নিয়োগের ক্ষেত্রে পদের চাহিদা অনুযায়ী অভিজ্ঞতা ({jobExperience}) ও প্রাসঙ্গিক দক্ষতা অগ্রাধিকার পাবে।
-                        </span>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex items-start gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-700 mt-0.5 flex-shrink-0" />
-                          <span className="leading-relaxed">
-                            <strong>কোটা সুবিধা:</strong> বীর মুক্তিযোদ্ধা/শহীদ মুক্তিযোদ্ধার সন্তান এবং শারীরিক প্রতিবন্ধী প্রার্থীদের ক্ষেত্রে সরকারি বিধি অনুযায়ী সর্বোচ্চ বয়সসীমা <strong>৩২ বছর</strong> পর্যন্ত শিথিলযোগ্য।
-                          </span>
-                        </div>
-                        <div className="flex items-start gap-2">
-                          <Scale className="w-4 h-4 text-slate-600 mt-0.5 flex-shrink-0" />
-                          <span className="leading-relaxed">
-                            বয়স প্রমাণের ক্ষেত্রে কেবল এসএসসি বা সমমানের পরীক্ষার সনদপত্র বিবেচিত হবে। কোনো এফিডেভিট (Affidavit) গ্রহণযোগ্য নয়।
-                          </span>
-                        </div>
-                      </>
-                    )}
-
-                    {/* Interactive Live Age Calculator Widget */}
-                    <div className="mt-4 p-4 sm:p-5 bg-white rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-                      <div className="flex items-center justify-between flex-wrap gap-2">
-                        <span className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                          <Calculator className="w-4 h-4 text-emerald-700" />
-                          <span>আপনার বয়স ও যোগ্যতা যাচাই করুন</span>
-                        </span>
-                        <span className="text-xs text-slate-700 bg-slate-100 border border-slate-200 font-semibold px-2.5 py-1 rounded-md">
-                          কাট-অফ তারিখ: {formattedCutoff}
-                        </span>
-                      </div>
-
-                      <div className={`grid ${isPrivateJob ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-4'} gap-2.5 text-xs`}>
-                        <div>
-                          <label className="text-slate-600 font-medium block mb-1">দিন</label>
-                          <CustomSelect
-                            value={String(birthDay)}
-                            onChange={(val) => setBirthDay(val)}
-                            options={Array.from({ length: 31 }, (_, i) => i + 1).map((d) => ({
-                              value: String(d),
-                              label: toBn(d),
-                            }))}
-                            buttonClassName="h-10 rounded-xl bg-slate-50 border-slate-300 text-slate-900 font-semibold text-sm"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="text-slate-600 font-medium block mb-1">মাস</label>
-                          <CustomSelect
-                            value={String(birthMonth)}
-                            onChange={(val) => setBirthMonth(val)}
-                            options={BANGLA_MONTH_OPTIONS}
-                            buttonClassName="h-10 rounded-xl bg-slate-50 border-slate-300 text-slate-900 font-semibold text-sm"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="text-slate-600 font-medium block mb-1">জন্ম সাল</label>
-                          <CustomSelect
-                            value={String(birthYear)}
-                            onChange={(val) => setBirthYear(val)}
-                            options={Array.from({ length: 35 }, (_, i) => 2012 - i).map((y) => ({
-                              value: String(y),
-                              label: toBn(y),
-                            }))}
-                            buttonClassName="h-10 rounded-xl bg-slate-50 border-slate-300 text-slate-900 font-semibold text-sm"
-                          />
-                        </div>
-
-                        {!isPrivateJob && (
-                          <div className="col-span-3 sm:col-span-1">
-                            <label className="text-slate-600 font-medium block mb-1">কোটা</label>
-                            <CustomSelect
-                              value={selectedQuota}
-                              onChange={(val) => setSelectedQuota(val as any)}
-                              options={[...QUOTA_AGE_CHECK_OPTIONS]}
-                              buttonClassName="h-10 rounded-xl bg-slate-50 border-slate-300 text-slate-900 font-semibold text-sm"
-                            />
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Result Banner */}
-                      {ageResult.valid ? (
-                        <div className={`p-3.5 rounded-xl border flex items-center justify-between flex-wrap gap-2 text-xs sm:text-sm font-semibold ${
-                          ageResult.isEligible 
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-900' 
-                            : 'bg-rose-50 border-rose-300 text-rose-900'
-                        }`}>
-                          <div className="space-y-0.5">
-                            <div>
-                              আপনার বয়স: <strong className="text-slate-950 font-black">{toBn(ageResult.years)} বছর {toBn(ageResult.months)} মাস {toBn(ageResult.days)} দিন</strong>
-                            </div>
-                            <div className="text-xs font-normal flex items-center gap-1.5">
-                              {ageResult.isEligible 
-                                ? <><CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> অভিনন্দন! আপনি নির্ধারিত বয়সসীমার মধ্যে আছেন এবং আবেদনের সম্পূর্ণ যোগ্য।</>
-                                : <><AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" /> দুঃখিত! নির্ধারিত বয়সসীমার ({toBn(ageResult.minAllowedAge)}-{toBn(ageResult.maxAllowedAge)} বছর) সাথে মিলছে না।</>}
-                            </div>
-                          </div>
-                          <span className={`px-3 py-1 rounded-full text-xs font-bold ${
-                            ageResult.isEligible ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
-                          }`}>
-                            {ageResult.isEligible ? 'আবেদনের যোগ্য' : 'অযোগ্য'}
-                          </span>
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-              )
-            },
-            {
-              id: 3,
-              title: '৪. মৌখিক ও ভাইভা পরীক্ষার সময় প্রয়োজনীয় মূল সনদপত্র',
-              content: (
-                <div className="pt-1 space-y-3">
-                  <p className="text-xs text-slate-600">
-                    লিখিত পরীক্ষায় উত্তীর্ণ প্রার্থীদের মৌখিক (ভাইভা) পরীক্ষার সময় নিচের মূল সনদপত্রসমূহের মূলকপি এবং ১ সেট সত্যায়িত ফটোকপি প্রদর্শন করতে হবে:
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-slate-800">
-                    {(job.documentsRequired && job.documentsRequired.length > 0 ? job.documentsRequired : [
-                      'সকল শিক্ষাগত যোগ্যতার মূল সনদপত্র ও একাডেমিক মার্কশিটের মূলকপি ও ১ সেট সত্যায়িত ফটোকপি',
-                      'সংশ্লিষ্ট ইউনিয়ন পরিষদ চেয়ারম্যান / পৌর মেয়র / কাউন্সিলর কর্তৃক নাগরিকত্ব সনদ',
-                      'চারিত্রিক সনদপত্র (সর্বশেষ শিক্ষা প্রতিষ্ঠানের প্রধান কর্তৃক প্রদত্ত)',
-                      'জাতীয় পরিচয়পত্র (NID) অথবা অনলাইন জন্ম নিবন্ধন সনদের মূল কপি',
-                      '১ম শ্রেণির গেজেটেড কর্মকর্তা কর্তৃক সত্যায়িত ৩ কপি পাসপোর্ট সাইজ ছবি',
-                      'কোটাধারীদের ক্ষেত্রে যথাযথ মন্ত্রণালয় বা কর্তৃপক্ষের স্বাক্ষরিত মূল প্রত্যয়নপত্র',
-                      'সরকারি/আধা-সরকারি/স্বায়ত্তশাসিত সংস্থায় চাকরিরত প্রার্থীদের নিয়োগকারী কর্তৃপক্ষের অনাপত্তিপত্র (NOC)'
-                    ]).map((docItem: string, dIdx: number) => (
-                      <div key={dIdx} className={`p-3 bg-slate-50 rounded-xl border border-slate-200/70 flex items-start gap-2 ${dIdx === 6 ? 'sm:col-span-2' : ''}`}>
-                        <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-xs flex items-center justify-center font-bold flex-shrink-0 mt-0.5">{toBn(dIdx + 1)}</span>
-                        <span>{docItem}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )
-            },
-            ...(job.applicationInstructions ? [{
-              id: 4,
-              title: isPrivateJob ? '৫. অনলাইন / ইমেইল আবেদন নির্দেশিকা' : '৫. টেলিটক অনলাইন আবেদন ও এসএমএস নির্দেশিকা',
-              content: (
-                <div className="pt-1">
-                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-2.5 text-sm text-slate-800 whitespace-pre-line leading-relaxed font-normal">
-                    {job.applicationInstructions}
-                  </div>
-                </div>
-              )
-            }] : []),
-            ...(job.selectionProcess ? [{
-              id: 5,
-              title: '৬. পরীক্ষা পদ্ধতি ও মানবন্টন নির্দেশিকা',
-              content: (
-                <div className="pt-1">
-                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 text-sm text-slate-800 leading-relaxed">
-                    <p className="font-semibold text-slate-900 mb-1 flex items-center gap-1.5"><FaLandmarkFlag className="w-4 h-4 text-emerald-700" /> নিয়োগ পরীক্ষা ও মানবন্টন বিবরণ:</p>
-                    <p>{job.selectionProcess}</p>
-                  </div>
-                </div>
-              )
-            }] : []),
-            {
-              id: 6,
-              title: '৭. কর্তৃপক্ষের আইনি সতর্কবার্তা ও সাধারণ শর্তাবলী',
-              content: (
-                <div className="pt-1">
-                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2.5 text-sm text-slate-800">
-                    <div className="flex items-start gap-2.5">
-                      <AlertTriangle className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" />
-                      <div className="space-y-2 leading-relaxed">
-                        <p>
-                          <strong>মিথ্যা তথ্যে বাতিল:</strong> কোনো প্রার্থী অসত্য, বিকৃত বা অসম্পূর্ণ তথ্য প্রদান করলে কিংবা কোনো জালিয়াতির আশ্রয় নিলে নিয়োগের যেকোনো পর্যায়ে তাঁর প্রার্থিতা সরাসরি বাতিল করা হবে এবং আইনানুগ ফৌজদারি ব্যবস্থা গ্রহণ করা হবে।
-                        </p>
-                        <p>
-                          <strong>তদবির অযোগ্যতা:</strong> নিয়োগ প্রক্রিয়ায় কোনো প্রকার ব্যক্তিগত যোগাযোগ বা সুপারিশ প্রার্থীর প্রত্যক্ষ অযোগ্যতা বলে গণ্য হবে।
-                        </p>
-                        <p>
-                          <strong>কর্তৃপক্ষের ক্ষমতা:</strong> কর্তৃপক্ষ কোনো কারণ দর্শানো ব্যতিরেকেই বিজ্ঞপ্তির পদসংখ্যা হ্রাস/বৃদ্ধি বা সম্পূর্ণ নিয়োগ কার্যক্রম স্থগিত/বাতিল করার পূর্ণ অধিকার সংরক্ষণ করে।
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )
-            }
-          ].map((item) => {
-            const isOpen = openRulesIndices.includes(item.id);
-            return (
-              <div
-                key={item.id}
-                className={`rounded-2xl border border-slate-200 transition-all duration-200 overflow-hidden ${
-                  isOpen 
-                    ? 'bg-white shadow-2xs' 
-                    : 'bg-slate-50/70 hover:bg-slate-100/60'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => toggleRuleAccordion(item.id)}
-                  className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
-                >
-                  <h3 className="text-[15px] sm:text-base font-black text-slate-900 leading-snug">
-                    {item.title}
-                  </h3>
-
-                  <div className={`w-8 h-8 rounded-full bg-white text-slate-600 border border-slate-200 flex items-center justify-center transition-transform duration-200 shrink-0 ${
-                    isOpen ? 'rotate-180' : ''
-                  }`}>
-                    <ChevronDown className="w-4 h-4" />
-                  </div>
-                </button>
-
-                <div
-                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
-                    isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-                  }`}
-                >
-                  <div className="overflow-hidden">
-                    <div className="px-4 pb-5 sm:px-6 sm:pb-6 pt-2 text-slate-700 border-t border-slate-100">
-                      {item.content}
-                    </div>
-                  </div>
-                </div>
+        {ageResult.valid ? (
+          <div className={`p-3.5 rounded-xl border flex items-center justify-between flex-wrap gap-2 text-xs sm:text-sm font-semibold ${
+            ageResult.isEligible
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+              : 'bg-rose-50 border-rose-300 text-rose-900'
+          }`}>
+            <div className="space-y-0.5">
+              <div>
+                আপনার বয়স: <strong className="text-slate-950 font-black">{toBn(ageResult.years)} বছর {toBn(ageResult.months)} মাস {toBn(ageResult.days)} দিন</strong>
               </div>
-            );
-          })}
-        </div>
-
+              <div className="text-xs font-normal flex items-center gap-1.5">
+                {ageResult.isEligible
+                  ? <><CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> অভিনন্দন! আপনি নির্ধারিত বয়সসীমার মধ্যে আছেন এবং আবেদনের সম্পূর্ণ যোগ্য।</>
+                  : <><AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" /> দুঃখিত! নির্ধারিত বয়সসীমার ({toBn(ageResult.minAllowedAge)}-{toBn(ageResult.maxAllowedAge)} বছর) সাথে মিলছে না।</>}
+              </div>
+            </div>
+            <span className={`px-3 py-1 rounded-full text-xs font-bold ${
+              ageResult.isEligible ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+            }`}>
+              {ageResult.isEligible ? 'আবেদনের যোগ্য' : 'অযোগ্য'}
+            </span>
+          </div>
+        ) : null}
       </div>
+
+      {/* Render real admin-entered শর্ত, কোটা ও সনদ / নির্দেশিকা only when provided */}
+      {(allowedQuotasList.length > 0 ||
+        ((job as any).quotaRules && String((job as any).quotaRules).trim()) ||
+        (Array.isArray(job.requirements) && job.requirements.filter((r: string) => r && r.trim()).length > 0) ||
+        (Array.isArray(job.documentsRequired) && job.documentsRequired.filter((d: string) => d && d.trim()).length > 0) ||
+        (job.applicationInstructions && String(job.applicationInstructions).trim()) ||
+        (job.selectionProcess && String(job.selectionProcess).trim())) && (
+        <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-6 space-y-5">
+          {(allowedQuotasList.length > 0 || ((job as any).quotaRules && String((job as any).quotaRules).trim())) && (
+            <div className="space-y-2.5">
+              <h3 className="text-sm sm:text-base font-black text-slate-900">কোটা, বিভাগীয় ছাড় ও বিশেষ নিয়মাবলী</h3>
+              {allowedQuotasList.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {allowedQuotasList.map((quotaLabel, qIdx) => (
+                    <span
+                      key={qIdx}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-bold"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>{quotaLabel}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {(job as any).quotaRules && String((job as any).quotaRules).trim() && (
+                <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
+                  {(job as any).quotaRules}
+                </p>
+              )}
+            </div>
+          )}
+
+          {Array.isArray(job.requirements) && job.requirements.filter((r: string) => r && r.trim()).length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-sm sm:text-base font-black text-slate-900">আবশ্যিক শর্তাবলী</h3>
+              <ul className="space-y-2 text-sm text-slate-700">
+                {job.requirements.filter((r: string) => r && r.trim()).map((req: string, idx: number) => (
+                  <li key={idx} className="flex items-start gap-2.5 bg-slate-50/80 p-3 rounded-xl border border-slate-200/70">
+                    <BadgeCheck className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">{req}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {Array.isArray(job.documentsRequired) && job.documentsRequired.filter((d: string) => d && d.trim()).length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-sm sm:text-base font-black text-slate-900">ভাইভায় প্রয়োজনীয় কাগজপত্র</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm text-slate-800">
+                {job.documentsRequired.filter((d: string) => d && d.trim()).map((docItem: string, dIdx: number) => (
+                  <div key={dIdx} className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 flex items-start gap-2">
+                    <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-xs flex items-center justify-center font-bold flex-shrink-0 mt-0.5">{toBn(dIdx + 1)}</span>
+                    <span>{docItem}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {job.applicationInstructions && String(job.applicationInstructions).trim() && (
+            <div className="space-y-2">
+              <h3 className="text-sm sm:text-base font-black text-slate-900">
+                {isPrivateJob ? 'অনলাইন / ইমেইল আবেদন নির্দেশিকা' : 'টেলিটক অনলাইন আবেদন ও এসএমএস নির্দেশিকা'}
+              </h3>
+              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+                {job.applicationInstructions}
+              </div>
+            </div>
+          )}
+
+          {job.selectionProcess && String(job.selectionProcess).trim() && (
+            <div className="space-y-2">
+              <h3 className="text-sm sm:text-base font-black text-slate-900">পরীক্ষা পদ্ধতি ও মানবন্টন</h3>
+              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+                {job.selectionProcess}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 9. Official Gazette Notice Viewer (Only Real Uploaded Circular Images / PDF) */}
       <section id="official-gazette-notice" aria-label="মূল সার্কুলার গেজেট নোটিশ" className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-sm p-3.5 sm:p-8 space-y-4 sm:space-y-6">
@@ -2516,6 +2455,120 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {isExamDateModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsExamDateModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="পরীক্ষার তারিখ জানান বা আপডেট প্রস্তাব করুন"
+          >
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-emerald-700" />
+                <h3 className="text-sm font-black text-slate-900">পরীক্ষার তারিখ জানান / আপডেট প্রস্তাব</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsExamDateModalOpen(false)}
+                className="p-1.5 hover:bg-slate-200 rounded-lg text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                aria-label="বন্ধ করুন"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitExamDateProposal} className="p-5 space-y-4">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                <strong className="text-slate-800">{job.organization}</strong> সার্কুলারের পরীক্ষার নতুন তারিখ বা সংশোধিত তথ্য জানান। আমাদের অ্যাডমিন টিম যাচাই করে তাৎক্ষণিক প্রকাশ করবে।
+              </p>
+
+              {examDateError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{examDateError}</span>
+                </div>
+              )}
+
+              {examDateSuccess ? (
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{examDateSuccess}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsExamDateModalOpen(false)}
+                    className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    বন্ধ করুন
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-700 block">পরীক্ষার তারিখ *</label>
+                    <input
+                      type="date"
+                      required
+                      value={proposedExamDate}
+                      onChange={(e) => setProposedExamDate(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-700 block">বিস্তারিত নোট (ঐচ্ছিক)</label>
+                    <textarea
+                      rows={3}
+                      maxLength={500}
+                      value={proposedExamNote}
+                      onChange={(e) => setProposedExamNote(e.target.value)}
+                      placeholder="যেমন: লিখিত পরীক্ষা সকাল ১০টায়, কেন্দ্র ঢাকা..."
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-700 block">অফিশিয়াল নোটিশ লিংক (ঐচ্ছিক)</label>
+                    <input
+                      type="url"
+                      value={proposedExamSourceUrl}
+                      onChange={(e) => setProposedExamSourceUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 font-mono bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setIsExamDateModalOpen(false)}
+                      className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                    >
+                      বাতিল
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmittingExamDate}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {isSubmittingExamDate ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                      <span>{isSubmittingExamDate ? 'জমা হচ্ছে...' : 'প্রস্তাব জমা দিন'}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </form>
           </div>
         </div>
       )}
