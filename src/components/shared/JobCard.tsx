@@ -14,7 +14,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { JobCircular } from '@/types';
-import { formatDateBn, toBanglaNumber } from '@/lib/utils';
+import { formatDateBn, formatGradeRange, toBanglaNumber } from '@/lib/utils';
 
 interface JobCardProps {
   job: JobCircular;
@@ -43,8 +43,7 @@ export default function JobCard({ job, isExpanded, onTogglePositions }: JobCardP
         : `${cleanFeeRange} + ৳${job.serviceFee || 50}`
       : `৳${job.govtFee || (job as any).officialFee || 200} + ৳${job.serviceFee || 50}`,
   );
-  const rawGrade = job.grade || job.positions?.[0]?.grade || '';
-  const safeGrade = rawGrade && !/\?{2,}/.test(String(rawGrade)) ? toBanglaNumber(rawGrade) : '';
+  const safeGrade = formatGradeRange(job.grade, job.positions, '');
 
   return (
     <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 hover:border-emerald-500 hover:shadow-xl hover:shadow-emerald-950/5 transition-all duration-300 p-4 sm:p-5 flex flex-col justify-between group relative overflow-hidden min-w-0 w-full">
