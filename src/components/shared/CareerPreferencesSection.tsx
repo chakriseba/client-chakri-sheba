@@ -1,12 +1,14 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import {
   BD_DIVISIONS_EN,
   BD_DIVISIONS_MAP,
   CAREER_CATEGORY_OPTIONS,
   CAREER_ORG_TYPE_OPTIONS,
 } from '@/constants';
+import { apiClient } from '@/lib/axios';
 
 export interface CareerPreferencesSectionProps {
   preferredCategories: string[];
@@ -27,6 +29,88 @@ export interface CareerPreferencesSectionProps {
   onChangeCurrentOrganization: (next: string) => void;
   isAdminView?: boolean;
 }
+
+interface CategoryOption {
+  value: string;
+  label: string;
+  rawId?: string;
+  slug?: string;
+  titleEn?: string;
+}
+
+const LEGACY_CATEGORY_ALIASES: Record<string, string[]> = {
+  govt: ['govt', 'government-jobs', 'government', 'bcs', 'ministry-jobs', 'directorate-jobs'],
+  'government-jobs': ['govt', 'government-jobs', 'government', 'bcs', 'ministry-jobs', 'directorate-jobs'],
+  engineer: ['engineer', 'engineering-jobs', 'engineering'],
+  'engineering-jobs': ['engineer', 'engineering-jobs', 'engineering'],
+  bank: ['bank', 'bank-jobs', 'bangladesh-bank', 'state-owned-banks', 'private-bank-jobs'],
+  'bank-jobs': ['bank', 'bank-jobs', 'bangladesh-bank', 'state-owned-banks', 'private-bank-jobs'],
+  teacher: ['teacher', 'teacher-jobs', 'education-jobs', 'teaching'],
+  'teacher-jobs': ['teacher', 'teacher-jobs', 'education-jobs', 'teaching'],
+  ngo: ['ngo', 'ngo-jobs', 'development-jobs'],
+  'ngo-jobs': ['ngo', 'ngo-jobs', 'development-jobs'],
+  private: ['private', 'private-jobs', 'corporate'],
+  'private-jobs': ['private', 'private-jobs', 'corporate'],
+  railway: ['railway', 'railway-jobs'],
+  'railway-jobs': ['railway', 'railway-jobs'],
+  defense: ['defense', 'defense-jobs', 'police-jobs'],
+  'defense-jobs': ['defense', 'defense-jobs', 'police-jobs'],
+  health: ['health', 'medical-jobs', 'medical'],
+  'medical-jobs': ['health', 'medical-jobs', 'medical'],
+  it: ['it', 'it-jobs', 'computer', 'software'],
+  'it-jobs': ['it', 'it-jobs', 'computer', 'software'],
+};
+
+const FALLBACK_CATEGORY_OPTIONS: CategoryOption[] = CAREER_CATEGORY_OPTIONS.map((c) => ({
+  value: c.id,
+  label: c.label,
+  rawId: c.id,
+  slug: c.id,
+}));
+
+const normalizeCategoryToken = (raw?: string): string =>
+  String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^cat-/, '');
+
+const expandCategoryTokens = (raw?: string): Set<string> => {
+  const token = normalizeCategoryToken(raw);
+  const out = new Set<string>();
+  if (!token) return out;
+  out.add(token);
+  const aliases = LEGACY_CATEGORY_ALIASES[token];
+  if (aliases) {
+    for (const a of aliases) out.add(a);
+  }
+  return out;
+};
+
+const matchesCategoryOption = (opt: CategoryOption, savedValue: string): boolean => {
+  const savedRaw = String(savedValue || '').trim().toLowerCase();
+  if (!savedRaw) return false;
+
+  const optRawSet = new Set(
+    [opt.value, opt.rawId, opt.slug, opt.label, opt.titleEn]
+      .filter(Boolean)
+      .map((s) => String(s).trim().toLowerCase())
+  );
+  if (optRawSet.has(savedRaw)) return true;
+
+  const savedAliases = expandCategoryTokens(savedValue);
+  for (const key of [opt.value, opt.rawId, opt.slug]) {
+    const optAliases = expandCategoryTokens(key);
+    for (const alias of optAliases) {
+      if (savedAliases.has(alias)) return true;
+    }
+  }
+  return false;
+};
+
+const getFallbackLabelForSaved = (savedValue: string): string => {
+  const matched = FALLBACK_CATEGORY_OPTIONS.find((opt) => matchesCategoryOption(opt, savedValue));
+  return matched?.label || savedValue;
+};
 
 /**
  * Shared Career & Employment Preferences section used by both Candidate Profile and Admin User Workspace.
@@ -50,22 +134,123 @@ export default function CareerPreferencesSection({
   onChangeCurrentOrganization,
   isAdminView = false,
 }: CareerPreferencesSectionProps) {
+  const [liveCategories, setLiveCategories] = useState<CategoryOption[]>([]);
+  const [isLoadingCategories, setIsLoadingCategories] = useState<boolean>(true);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchCategories = async () => {
+      try {
+        const res = await apiClient.get('/api/jobs/categories', {
+          headers: { 'Cache-Control': 'no-cache' },
+        });
+        const payload = res?.data;
+        const list: any[] = Array.isArray(payload?.data)
+          ? payload.data
+          : Array.isArray(payload?.categories)
+          ? payload.categories
+          : [];
+        const activeList = list.filter((cat) => cat && cat.isActive !== false && cat.is_active !== false);
+
+        const seen = new Set<string>();
+        const mapped: CategoryOption[] = [];
+        for (const cat of activeList) {
+          const value = String(cat.slug || cat.id || '').trim();
+          const label = String(cat.titleBn || cat.titleEn || cat.name || value).trim();
+          if (!value || !label || seen.has(value.toLowerCase())) continue;
+          seen.add(value.toLowerCase());
+          mapped.push({
+            value,
+            label,
+            rawId: cat.id ? String(cat.id) : undefined,
+            slug: cat.slug ? String(cat.slug) : undefined,
+            titleEn: cat.titleEn ? String(cat.titleEn) : undefined,
+          });
+        }
+
+        if (isMounted && mapped.length > 0) {
+          setLiveCategories(mapped);
+        }
+      } catch {
+        // Keep CAREER_CATEGORY_OPTIONS fallback silently if API fails
+      } finally {
+        if (isMounted) setIsLoadingCategories(false);
+      }
+    };
+
+    fetchCategories();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const categoryOptions = useMemo<CategoryOption[]>(
+    () => (liveCategories.length > 0 ? liveCategories : FALLBACK_CATEGORY_OPTIONS),
+    [liveCategories]
+  );
+
+  // Preserve any saved legacy/custom category values that don't match a currently active option
+  const unmatchedSavedCategories = useMemo<CategoryOption[]>(() => {
+    const extras: CategoryOption[] = [];
+    const seen = new Set<string>();
+    for (const saved of preferredCategories) {
+      const clean = String(saved || '').trim();
+      if (!clean) continue;
+      const alreadyInMain = categoryOptions.some((opt) => matchesCategoryOption(opt, clean));
+      if (alreadyInMain) continue;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      extras.push({
+        value: clean,
+        label: getFallbackLabelForSaved(clean),
+      });
+    }
+    return extras;
+  }, [categoryOptions, preferredCategories]);
+
+  const displayedCategories = useMemo<CategoryOption[]>(
+    () => [...categoryOptions, ...unmatchedSavedCategories],
+    [categoryOptions, unmatchedSavedCategories]
+  );
+
   const toggleItem = (list: string[], id: string, checked: boolean) =>
     checked ? (list.includes(id) ? list : [...list, id]) : list.filter((item) => item !== id);
+
+  const toggleCategoryOption = (opt: CategoryOption, checked: boolean) => {
+    if (checked) {
+      const exists = preferredCategories.some((item) => matchesCategoryOption(opt, item));
+      if (exists) {
+        onChangeCategories(preferredCategories);
+        return;
+      }
+      onChangeCategories([...preferredCategories, opt.value]);
+    } else {
+      onChangeCategories(preferredCategories.filter((item) => !matchesCategoryOption(opt, item)));
+    }
+  };
 
   return (
     <div className="space-y-5 text-xs">
       {/* Preferred Categories */}
       <div className="space-y-2">
-        <label className="font-bold text-slate-800 block">
-          পছন্দের চাকরির ক্ষেত্র বা ক্যাটাগরি (একাধিক নির্বাচনযোগ্য)
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label className="font-bold text-slate-800 block">
+            পছন্দের চাকরির ক্ষেত্র বা ক্যাটাগরি (একাধিক নির্বাচনযোগ্য)
+          </label>
+          {isLoadingCategories && (
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              <span>ক্যাটাগরি লোড হচ্ছে...</span>
+            </span>
+          )}
+        </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {CAREER_CATEGORY_OPTIONS.map((cat) => {
-            const isChecked = preferredCategories.includes(cat.id);
+          {displayedCategories.map((cat) => {
+            const isChecked = preferredCategories.some((saved) => matchesCategoryOption(cat, saved));
             return (
               <label
-                key={cat.id}
+                key={cat.value}
                 className={`p-3 rounded-xl border cursor-pointer font-bold transition-all flex items-center gap-2 ${
                   isChecked
                     ? 'bg-white border-slate-400 text-slate-950 shadow-xs ring-1 ring-slate-900/5'
@@ -75,7 +260,7 @@ export default function CareerPreferencesSection({
                 <input
                   type="checkbox"
                   checked={isChecked}
-                  onChange={(e) => onChangeCategories(toggleItem(preferredCategories, cat.id, e.target.checked))}
+                  onChange={(e) => toggleCategoryOption(cat, e.target.checked)}
                   className="accent-slate-800 rounded"
                 />
                 <span>{cat.label}</span>
