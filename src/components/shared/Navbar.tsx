@@ -859,7 +859,7 @@ export default function Navbar({ initialSettings }: { initialSettings?: any } = 
             ) : !auth.isLoggedIn ? (
               <Link 
                 href="/login"
-                className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-[7px] text-xs font-semibold"
+                className="sm:hidden bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-[7px] text-xs font-semibold"
               >
                 লগইন
               </Link>
