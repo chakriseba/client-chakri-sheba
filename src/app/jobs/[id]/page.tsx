@@ -150,6 +150,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     : `${job.organization}-এ ${job.title} পদে নতুন নিয়োগ বিজ্ঞপ্তি। মোট পদ: ${resolvedTotalPosts}টি, আবেদনের শেষ সময়: ${job.deadline}। শিক্ষাগত যোগ্যতা: ${job.minEducation}। সরকারি ফি: ৳${job.govtFee}। সহজে অনলাইনে আবেদনের নিয়ম দেখুন।`;
 
   const rawOgImage =
+    (job as any).ogImage ||
+    (job as any).featuredImage ||
     (job as any).bannerUrl ||
     job.circularImage ||
     (job.logo && String(job.logo).startsWith('http') ? job.logo : undefined) ||
@@ -245,10 +247,21 @@ export default async function SingleJobPage(props: Props) {
   const salaryRange = parseSalaryRange(job.salary);
 
   // 1. Google for Jobs - Rich JobPosting Schema
+  const rawFeatureImg =
+    (job as any).featuredImage ||
+    (job as any).ogImage ||
+    (job as any).bannerUrl ||
+    job.circularImage ||
+    '';
+  const resolvedFeatureImg = rawFeatureImg
+    ? (String(rawFeatureImg).startsWith('/') ? `${siteUrl}${rawFeatureImg}` : String(rawFeatureImg))
+    : '';
+
   const jobPostingSchema: Record<string, any> = {
     "@context": "https://schema.org",
     "@type": "JobPosting",
     "title": job.title,
+    ...(resolvedFeatureImg ? { "image": resolvedFeatureImg } : {}),
     "description": `
       <h3>${job.title} - ${job.organization}</h3>
       <p><strong>প্রতিষ্ঠানের নাম:</strong> ${job.organization}</p>
@@ -445,11 +458,23 @@ export default async function SingleJobPage(props: Props) {
       scoredJobs.length > 0 ? scoredJobs.slice(0, 3).map((item) => item.job) : activeJobs.slice(0, 3);
   }
 
+  let effectiveJobSchema: Record<string, any> = jobPostingSchema;
+  if ((job as any).schemaMode === 'custom' && typeof (job as any).customSchema === 'string' && (job as any).customSchema.trim()) {
+    try {
+      const parsedCustom = JSON.parse((job as any).customSchema.trim());
+      if (parsedCustom && typeof parsedCustom === 'object') {
+        effectiveJobSchema = parsedCustom;
+      }
+    } catch {
+      // Fallback to auto-generated JobPosting schema if custom JSON is invalid
+    }
+  }
+
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jobPostingSchema).replace(/</g, '\\u003c') }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(effectiveJobSchema).replace(/</g, '\\u003c') }}
       />
       <script
         type="application/ld+json"
