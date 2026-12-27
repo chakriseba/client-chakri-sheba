@@ -2,8 +2,9 @@
 
 import React, { useMemo, useRef, useState, useCallback, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { Table, ImagePlus, Upload, Loader2, Link2, X, FileText } from 'lucide-react';
-import { axiosInstance } from '@/lib/axios';
+import { Table, ImagePlus, Upload, Loader2, Link2, X, FileText, Sparkles } from 'lucide-react';
+import { uploadAdminMedia } from '@/lib/axios';
+import { looksLikeMarkdown, markdownToHtml } from '@/lib/markdownToHtml';
 import 'react-quill-new/dist/quill.snow.css';
 
 // Load react-quill-new only on client to avoid SSR window/document errors
@@ -79,6 +80,7 @@ export default function RichTextEditor({
   minHeight = 320,
 }: RichTextEditorProps) {
   const quillRef = useRef<any>(null);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -106,6 +108,44 @@ export default function RichTextEditor({
   const getEditor = useCallback(() => {
     return quillRef.current?.getEditor?.() || null;
   }, []);
+
+  const handleConvertMarkdownContent = useCallback(() => {
+    const editor = getEditor();
+    if (!editor) return;
+    const plainText = String(editor.getText() || '').trim();
+    if (!plainText) return;
+    const convertedHtml = markdownToHtml(plainText);
+    if (!convertedHtml) return;
+    editor.setContents([], 'silent');
+    editor.clipboard.dangerouslyPasteHTML(0, convertedHtml, 'user');
+    onChange(editor.root.innerHTML);
+  }, [getEditor, onChange]);
+
+  // Auto-convert Markdown when pasted as plain text into Quill
+  useEffect(() => {
+    const container = wrapperRef.current;
+    if (!container) return;
+    const handlePaste = (e: ClipboardEvent) => {
+      const editor = getEditor();
+      if (!editor) return;
+      const htmlData = e.clipboardData?.getData('text/html') || '';
+      const plainData = e.clipboardData?.getData('text/plain') || '';
+      if (!plainData) return;
+      // If clipboard already has structured HTML tables/headings, let Quill handle it
+      const hasRichHtml = /<(table|h[1-6]|strong|b|ul|ol|a)\b/i.test(htmlData);
+      if (hasRichHtml || !looksLikeMarkdown(plainData)) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      const converted = markdownToHtml(plainData);
+      const range = editor.getSelection(true);
+      const index = range ? range.index : editor.getLength();
+      editor.clipboard.dangerouslyPasteHTML(index, converted, 'user');
+    };
+
+    container.addEventListener('paste', handlePaste, true);
+    return () => container.removeEventListener('paste', handlePaste, true);
+  }, [getEditor]);
 
   const insertImageAtCursor = useCallback(
     (url: string) => {
@@ -150,16 +190,10 @@ export default function RichTextEditor({
       formData.append('category', 'job-description-pdf');
       formData.append('altText', file.name);
 
-      const res = await axiosInstance.post('/api/admin/media', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      const uploadedUrl = res.data?.item?.fileUrl || res.data?.data?.fileUrl;
-      if (!uploadedUrl) {
-        throw new Error('আপলোডকৃত PDF-এর লিংক পাওয়া যায়নি।');
-      }
+      const { uploadedUrl } = await uploadAdminMedia(formData);
       insertPdfAtCursor(uploadedUrl, file.name);
     } catch (err: any) {
-      setUploadError(err?.response?.data?.message || err?.message || 'PDF আপলোড ব্যর্থ হয়েছে।');
+      setUploadError(err?.message || 'PDF আপলোড ব্যর্থ হয়েছে।');
     } finally {
       setIsUploadingPdf(false);
     }
@@ -178,16 +212,10 @@ export default function RichTextEditor({
       formData.append('category', 'job-description');
       formData.append('altText', file.name);
 
-      const res = await axiosInstance.post('/api/admin/media', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      const uploadedUrl = res.data?.item?.fileUrl || res.data?.data?.fileUrl;
-      if (!uploadedUrl) {
-        throw new Error('ছবির লিংক পাওয়া যায়নি।');
-      }
+      const { uploadedUrl } = await uploadAdminMedia(formData);
       insertImageAtCursor(uploadedUrl);
     } catch (err: any) {
-      setUploadError(err?.response?.data?.message || err?.message || 'ছবি আপলোড ব্যর্থ হয়েছে।');
+      setUploadError(err?.message || 'ছবি আপলোড ব্যর্থ হয়েছে।');
     } finally {
       setIsUploadingImage(false);
     }
@@ -332,6 +360,16 @@ export default function RichTextEditor({
           >
             <Link2 className="w-3.5 h-3.5 text-rose-500" />
             <span>PDF URL</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleConvertMarkdownContent}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-xs font-bold text-emerald-800 transition-colors cursor-pointer"
+            title="এডিটরে থাকা Markdown (#, **bold**, [link], টেবিল) ফরম্যাট করা HTML-এ রূপান্তর করুন"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+            <span>Markdown → ফরম্যাট</span>
           </button>
 
           <div className="relative" onClick={(e) => e.stopPropagation()}>
@@ -507,7 +545,10 @@ export default function RichTextEditor({
         </div>
       )}
 
-      <div className="chakri-quill-wrapper rounded-2xl overflow-hidden border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-emerald-600">
+      <div
+        ref={wrapperRef}
+        className="chakri-quill-wrapper rounded-2xl overflow-hidden border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-emerald-600"
+      >
         <ReactQuillBase
           forwardedRef={quillRef}
           theme="snow"
