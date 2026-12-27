@@ -24,18 +24,45 @@ export const axiosInstance = axios.create({
 export const authClient = axiosInstance;
 export const apiClient = axiosInstance;
 
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (value?: unknown) => void;
-  reject: (reason?: unknown) => void;
-}> = [];
+const isAdminContext = (requestUrl: string): boolean => {
+  if (requestUrl.includes('/api/admin')) return true;
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) return true;
+  return false;
+};
 
-const processQueue = (error: Error | null = null) => {
-  failedQueue.forEach((prom) => {
+const isAuthBypassRoute = (requestUrl: string): boolean =>
+  requestUrl.includes('/api/auth/login') ||
+  requestUrl.includes('/api/auth/refresh-token') ||
+  requestUrl.includes('/api/auth/logout') ||
+  requestUrl.includes('/api/auth/register') ||
+  requestUrl.includes('/api/admin/auth/login') ||
+  requestUrl.includes('/api/admin/auth/refresh-token') ||
+  requestUrl.includes('/api/admin/auth/logout');
+
+const getRefreshEndpoint = (requestUrl: string): string =>
+  isAdminContext(requestUrl) ? '/api/admin/auth/refresh-token' : '/api/auth/refresh-token';
+
+type RefreshScope = 'admin' | 'user';
+const refreshState: Record<
+  RefreshScope,
+  {
+    isRefreshing: boolean;
+    failedQueue: Array<{
+      resolve: (value?: unknown) => void;
+      reject: (reason?: unknown) => void;
+    }>;
+  }
+> = {
+  admin: { isRefreshing: false, failedQueue: [] },
+  user: { isRefreshing: false, failedQueue: [] },
+};
+
+const processQueue = (scope: RefreshScope, error: Error | null = null) => {
+  refreshState[scope].failedQueue.forEach((prom) => {
     if (error) prom.reject(error);
     else prom.resolve();
   });
-  failedQueue = [];
+  refreshState[scope].failedQueue = [];
 };
 
 axiosInstance.interceptors.request.use(
@@ -49,46 +76,45 @@ axiosInstance.interceptors.response.use(
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
     const requestUrl = originalRequest?.url || '';
-    const isAuthRoute =
-      requestUrl.includes('/api/auth/login') ||
-      requestUrl.includes('/api/auth/refresh-token') ||
-      requestUrl.includes('/api/auth/logout') ||
-      requestUrl.includes('/api/auth/register');
+    const isAuthRoute = isAuthBypassRoute(requestUrl);
 
     if (error.response?.status === 401 && !originalRequest?._retry && !isAuthRoute) {
-      if (isRefreshing) {
+      const scope: RefreshScope = isAdminContext(requestUrl) ? 'admin' : 'user';
+      const state = refreshState[scope];
+
+      if (state.isRefreshing) {
         return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
+          state.failedQueue.push({ resolve, reject });
         })
           .then(() => axiosInstance(originalRequest))
           .catch((err) => Promise.reject(err));
       }
 
       originalRequest._retry = true;
-      isRefreshing = true;
+      state.isRefreshing = true;
 
       try {
         const refreshRes = await axios.post(
-          '/api/auth/refresh-token',
+          getRefreshEndpoint(requestUrl),
           {},
           { withCredentials: true }
         );
 
         if (refreshRes.status === 200 && refreshRes.data?.success) {
-          processQueue(null);
+          processQueue(scope, null);
           return axiosInstance(originalRequest);
         } else {
-          processQueue(new Error('Session refresh failed'));
+          processQueue(scope, new Error('Session refresh failed'));
           return Promise.reject(error);
         }
       } catch (refreshErr) {
-        processQueue(refreshErr as Error);
+        processQueue(scope, refreshErr as Error);
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new Event('cs_auth_unauthorized'));
         }
         return Promise.reject(refreshErr);
       } finally {
-        isRefreshing = false;
+        state.isRefreshing = false;
       }
     }
 
@@ -108,15 +134,11 @@ export async function fetchWithAuth(url: string, options: RequestInit = {}): Pro
     });
 
   let res = await exec();
-  const isAuthRoute =
-    url.includes('/api/auth/login') ||
-    url.includes('/api/auth/refresh-token') ||
-    url.includes('/api/auth/logout') ||
-    url.includes('/api/auth/register');
+  const isAuthRoute = isAuthBypassRoute(url);
 
   if (res.status === 401 && !isAuthRoute) {
     try {
-      const refreshRes = await fetch('/api/auth/refresh-token', {
+      const refreshRes = await fetch(getRefreshEndpoint(url), {
         method: 'POST',
         credentials: 'include',
       });
@@ -161,6 +183,65 @@ export async function fetchAdmin(url: string, options: RequestInit = {}): Promis
           ...(options.headers || {}),
         },
   });
+}
+
+/**
+ * Lightweight pre-flight check that silently refreshes cs_admin_access_token
+ * before sending large multipart bodies (prevents Apache mod_proxy 502 on early 401).
+ */
+export async function ensureAdminSession(): Promise<boolean> {
+  try {
+    const res = await fetchAdmin('/api/admin/auth/me', { method: 'GET' });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Uploads an admin media FormData payload with pre-flight session refresh,
+ * no manual Content-Type override (preserving the multipart boundary), and a 2-minute timeout.
+ */
+export async function uploadAdminMedia(
+  formData: FormData,
+  timeoutMs = 120000
+): Promise<{ uploadedUrl: string; data: any }> {
+  const ok = await ensureAdminSession();
+  if (!ok) {
+    throw new Error('আপনার অ্যাডমিন সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে পুনরায় লগইন করুন।');
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchAdmin('/api/admin/media', {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        data?.message ||
+          data?.error ||
+          (res.status === 502
+            ? 'সার্ভারের সাথে সংযোগ বিচ্ছিন্ন হয়েছে (502)। পেজটি রিলোড করে আবার চেষ্টা করুন।'
+            : `ফাইল আপলোড ব্যর্থ হয়েছে (${res.status})।`)
+      );
+    }
+    const uploadedUrl = data?.item?.fileUrl || data?.data?.fileUrl || data?.fileUrl;
+    if (!uploadedUrl) {
+      throw new Error('আপলোডকৃত ফাইলের লিংক পাওয়া যায়নি।');
+    }
+    return { uploadedUrl, data };
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('আপলোড সময়সীমা শেষ হয়ে গেছে। ফাইলটি ছোট করে বা ইন্টারনেট চেক করে আবার চেষ্টা করুন।');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 export default axiosInstance;
