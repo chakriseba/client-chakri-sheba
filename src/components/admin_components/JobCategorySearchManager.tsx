@@ -26,31 +26,87 @@ import {
   ShieldCheck,
   TrendingUp,
   Filter,
-  X
+  X,
+  Upload,
+  Loader2,
+  Image as ImageIcon,
+  Globe,
+  Code2
 } from 'lucide-react';
 import { CategoryRecord } from '@/types/taxonomy.types';
 import { SearchAnalyticsSummary } from '@/types/search.types';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin, getAdminHeaders, uploadAdminMedia } from '@/lib/axios';
 import { CustomSelect } from '@/components/ui/Select';
 import FluidTabBar from './layout/FluidTabBar';
 import { toBanglaNumber } from '@/lib/utils';
+
+type CategorySeoFields = {
+  featureImage?: string;
+  ogImage?: string;
+  seoTitle?: string;
+  metaDescription?: string;
+  seoKeywords?: string;
+  schemaMode?: 'auto' | 'custom';
+  customSchema?: string;
+  feature_image?: string;
+  og_image?: string;
+  seo_keywords?: string;
+  schema_mode?: 'auto' | 'custom';
+  custom_schema?: string;
+};
+
+type CategoryListItem = CategoryRecord & CategorySeoFields;
+type CategoryFormState = Partial<CategoryListItem>;
+
+const EMPTY_CATEGORY_FORM: CategoryFormState = {
+  name_bn: '',
+  name_en: '',
+  slug: '',
+  description_bn: '',
+  description_en: '',
+  parent_id: null,
+  icon: 'Briefcase',
+  display_order: 10,
+  is_featured: false,
+  is_active: true,
+  featureImage: '',
+  ogImage: '',
+  seoTitle: '',
+  metaDescription: '',
+  seoKeywords: '',
+  schemaMode: 'auto',
+  customSchema: '',
+};
+
+const normalizeCategoryForForm = (cat: CategoryFormState): CategoryFormState => ({
+  ...cat,
+  featureImage: cat.featureImage ?? cat.feature_image ?? cat.image ?? '',
+  ogImage: cat.ogImage ?? cat.og_image ?? '',
+  seoTitle: cat.seoTitle ?? cat.seo_title ?? '',
+  metaDescription: cat.metaDescription ?? cat.seo_description ?? '',
+  seoKeywords: cat.seoKeywords ?? cat.seo_keywords ?? '',
+  schemaMode: (cat.schemaMode ?? cat.schema_mode) === 'custom' ? 'custom' : 'auto',
+  customSchema: cat.customSchema ?? cat.custom_schema ?? '',
+});
 
 export default function JobCategorySearchManager() {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'categories' | 'job-mapping' | 'analytics' | 'diagnostics'>('dashboard');
 
   // Categories State
-  const [categories, setCategories] = useState<CategoryRecord[]>([]);
+  const [categories, setCategories] = useState<CategoryListItem[]>([]);
   const [isLoadingCategories, setIsLoadingCategories] = useState(false);
   const [categoryError, setCategoryError] = useState<string | null>(null);
 
   // Category Edit / Create Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingCategory, setEditingCategory] = useState<Partial<CategoryRecord> | null>(null);
+  const [editingCategory, setEditingCategory] = useState<CategoryFormState | null>(null);
   const [isSavingCategory, setIsSavingCategory] = useState(false);
+  const [isUploadingFeature, setIsUploadingFeature] = useState(false);
+  const [isUploadingOg, setIsUploadingOg] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   // Category Deletion Modal State
-  const [deletingCategory, setDeletingCategory] = useState<CategoryRecord | null>(null);
+  const [deletingCategory, setDeletingCategory] = useState<CategoryListItem | null>(null);
   const [reassignmentTarget, setReassignmentTarget] = useState<string>('');
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -143,10 +199,57 @@ export default function JobCategorySearchManager() {
     fetchAnalytics();
   }, [fetchCategories, fetchJobs, fetchAnalytics]);
 
+  // Upload Category Feature / OG Image
+  const handleUploadCategoryImage = async (
+    target: 'featureImage' | 'ogImage',
+    file?: File | null,
+  ) => {
+    if (!file || !editingCategory) return;
+    const setUploading = target === 'featureImage' ? setIsUploadingFeature : setIsUploadingOg;
+    setUploading(true);
+    setFormError(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('category', target === 'featureImage' ? 'category-feature' : 'category-og');
+      formData.append(
+        'altText',
+        `${editingCategory.name_bn || editingCategory.name_en || editingCategory.slug || 'category'} ${
+          target === 'featureImage' ? 'feature image' : 'OG image'
+        }`,
+      );
+      const { uploadedUrl } = await uploadAdminMedia(formData);
+      setEditingCategory((prev) =>
+        prev
+          ? {
+              ...prev,
+              [target]: uploadedUrl,
+              ...(target === 'featureImage' ? { image: uploadedUrl } : {}),
+            }
+          : prev,
+      );
+    } catch (err: any) {
+      setFormError(err?.message || 'ছবি আপলোড ব্যর্থ হয়েছে');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   // Handle Save / Create Category
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCategory) return;
+
+    const schemaMode: 'auto' | 'custom' = editingCategory.schemaMode === 'custom' ? 'custom' : 'auto';
+    const customSchemaTrimmed = (editingCategory.customSchema || '').trim();
+    if (schemaMode === 'custom' && customSchemaTrimmed) {
+      try {
+        JSON.parse(customSchemaTrimmed);
+      } catch {
+        setFormError('কাস্টম JSON-LD স্কিমা সঠিক JSON ফরম্যাটে নেই। অনুগ্রহ করে কোটেশন ও কমা যাচাই করুন।');
+        return;
+      }
+    }
 
     setIsSavingCategory(true);
     setFormError(null);
@@ -157,15 +260,34 @@ export default function JobCategorySearchManager() {
         : '/api/admin/categories';
       const method = isUpdate ? 'PATCH' : 'POST';
 
-      const res = await fetch(url, {
+      const featureImage = (editingCategory.featureImage || '').trim();
+      const ogImage = (editingCategory.ogImage || '').trim();
+      const seoTitle = (editingCategory.seoTitle || '').trim();
+      const metaDescription = (editingCategory.metaDescription || '').trim();
+      const seoKeywords = (editingCategory.seoKeywords || '').trim();
+
+      const payload = {
+        ...editingCategory,
+        image: featureImage || null,
+        featureImage,
+        ogImage,
+        seoTitle,
+        seo_title: seoTitle,
+        metaDescription,
+        seo_description: metaDescription,
+        seoKeywords,
+        schemaMode,
+        customSchema: schemaMode === 'custom' ? customSchemaTrimmed : '',
+      };
+
+      const res = await fetchAdmin(url, {
         method,
-        headers: getAdminHeaders(),
-        body: JSON.stringify(editingCategory)
+        body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'সংরক্ষণ ব্যর্থ হয়েছে');
+        throw new Error(data.error || data.message || 'সংরক্ষণ ব্যর্থ হয়েছে');
       }
 
       setIsModalOpen(false);
@@ -188,9 +310,8 @@ export default function JobCategorySearchManager() {
         sp.set('reassignTo', reassignmentTarget);
       }
 
-      const res = await fetch(`/api/admin/categories/${deletingCategory.id}?${sp.toString()}`, {
+      const res = await fetchAdmin(`/api/admin/categories/${deletingCategory.id}?${sp.toString()}`, {
         method: 'DELETE',
-        headers: getAdminHeaders()
       });
 
       const data = await res.json();
@@ -283,18 +404,7 @@ export default function JobCategorySearchManager() {
             <button
               type="button"
               onClick={() => {
-                setEditingCategory({
-                  name_bn: '',
-                  name_en: '',
-                  slug: '',
-                  description_bn: '',
-                  description_en: '',
-                  parent_id: null,
-                  icon: 'Briefcase',
-                  display_order: 10,
-                  is_featured: false,
-                  is_active: true
-                });
+                setEditingCategory({ ...EMPTY_CATEGORY_FORM });
                 setFormError(null);
                 setIsModalOpen(true);
               }}
@@ -392,18 +502,7 @@ export default function JobCategorySearchManager() {
             <button
               type="button"
               onClick={() => {
-                setEditingCategory({
-                  name_bn: '',
-                  name_en: '',
-                  slug: '',
-                  description_bn: '',
-                  description_en: '',
-                  parent_id: null,
-                  icon: 'Briefcase',
-                  display_order: 10,
-                  is_featured: false,
-                  is_active: true
-                });
+                setEditingCategory({ ...EMPTY_CATEGORY_FORM });
                 setFormError(null);
                 setIsModalOpen(true);
               }}
@@ -479,7 +578,7 @@ export default function JobCategorySearchManager() {
                           <button
                             type="button"
                             onClick={() => {
-                              setEditingCategory(cat);
+                              setEditingCategory(normalizeCategoryForForm(cat));
                               setFormError(null);
                               setIsModalOpen(true);
                             }}
@@ -781,7 +880,7 @@ export default function JobCategorySearchManager() {
       {/* MODAL: CREATE / EDIT CATEGORY */}
       {isModalOpen && editingCategory && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h2 className="text-base font-bold text-slate-900">
                 {editingCategory.id ? 'ক্যাটাগরি সম্পাদনা' : 'নতুন ক্যাটাগরি তৈরি'}
@@ -894,6 +993,233 @@ export default function JobCategorySearchManager() {
                 </div>
               </div>
 
+              {/* SEO, Images & Schema Section */}
+              <div className="pt-4 mt-2 border-t border-slate-200 space-y-4">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200/70">
+                    <Globe className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-black text-slate-900">ছবি, SEO ও স্কিমা (JSON-LD)</h3>
+                    <p className="text-[11px] text-slate-500">ক্যাটাগরি পেজের ব্যানার/OG ছবি, সার্চ ইঞ্জিন মেটাডাটা এবং স্ট্রাকচার্ড ডাটা।</p>
+                  </div>
+                </div>
+
+                {/* Feature Image */}
+                <div className="space-y-1.5">
+                  <label className="font-bold text-slate-700 flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
+                    <span>ফিচার ইমেজ (Feature Image)</span>
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={editingCategory.featureImage || ''}
+                      onChange={(e) =>
+                        setEditingCategory({
+                          ...editingCategory,
+                          featureImage: e.target.value,
+                          image: e.target.value || null,
+                        })
+                      }
+                      placeholder="https://... অথবা নিচের বাটনে ক্লিক করে আপলোড করুন"
+                      className="flex-1 p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px]"
+                    />
+                    <label
+                      className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                        isUploadingFeature ? 'opacity-60 pointer-events-none' : ''
+                      }`}
+                    >
+                      {isUploadingFeature ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isUploadingFeature ? 'আপলোড হচ্ছে...' : 'আপলোড'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={isUploadingFeature}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          handleUploadCategoryImage('featureImage', file);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {editingCategory.featureImage && (
+                    <div className="relative mt-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50 w-fit">
+                      <img
+                        src={editingCategory.featureImage}
+                        alt="Feature preview"
+                        className="max-h-28 max-w-full rounded-lg object-contain"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingCategory({ ...editingCategory, featureImage: '', image: null })
+                        }
+                        className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-sm hover:bg-rose-700 cursor-pointer"
+                        title="ছবি সরান"
+                        aria-label="ফিচার ইমেজ সরান"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* OG Image */}
+                <div className="space-y-1.5">
+                  <label className="font-bold text-slate-700 flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
+                    <span>OG ইমেজ (সোশ্যাল শেয়ার ১২০০×৬৩০)</span>
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={editingCategory.ogImage || ''}
+                      onChange={(e) => setEditingCategory({ ...editingCategory, ogImage: e.target.value })}
+                      placeholder="https://... অথবা আপলোড করুন"
+                      className="flex-1 p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px]"
+                    />
+                    <label
+                      className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                        isUploadingOg ? 'opacity-60 pointer-events-none' : ''
+                      }`}
+                    >
+                      {isUploadingOg ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isUploadingOg ? 'আপলোড হচ্ছে...' : 'আপলোড'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={isUploadingOg}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          handleUploadCategoryImage('ogImage', file);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {editingCategory.ogImage && (
+                    <div className="relative mt-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50 w-fit">
+                      <img
+                        src={editingCategory.ogImage}
+                        alt="OG preview"
+                        className="max-h-28 max-w-full rounded-lg object-contain"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditingCategory({ ...editingCategory, ogImage: '' })}
+                        className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-sm hover:bg-rose-700 cursor-pointer"
+                        title="OG ছবি সরান"
+                        aria-label="OG ইমেজ সরান"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* SEO Title */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="font-bold text-slate-700">SEO Title</label>
+                    <span className={`text-[10px] font-semibold ${(editingCategory.seoTitle || '').length > 65 ? 'text-amber-600' : 'text-slate-400'}`}>
+                      {toBanglaNumber((editingCategory.seoTitle || '').length)}/৬০ অক্ষর
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    value={editingCategory.seoTitle || ''}
+                    onChange={(e) => setEditingCategory({ ...editingCategory, seoTitle: e.target.value })}
+                    placeholder="যেমন: সরকারি চাকরির বিজ্ঞপ্তি ২০২৬ | চাকরি সেবা"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+
+                {/* Meta Description */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="font-bold text-slate-700">Meta Description</label>
+                    <span className={`text-[10px] font-semibold ${(editingCategory.metaDescription || '').length > 165 ? 'text-amber-600' : 'text-slate-400'}`}>
+                      {toBanglaNumber((editingCategory.metaDescription || '').length)}/১৬০ অক্ষর
+                    </span>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={editingCategory.metaDescription || ''}
+                    onChange={(e) => setEditingCategory({ ...editingCategory, metaDescription: e.target.value })}
+                    placeholder="সার্চ রেজাল্টে দেখানোর জন্য সংক্ষিপ্ত ও আকর্ষণীয় বিবরণ..."
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+
+                {/* SEO Keywords */}
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">SEO Keywords (কমা দিয়ে আলাদা করুন)</label>
+                  <input
+                    type="text"
+                    value={editingCategory.seoKeywords || ''}
+                    onChange={(e) => setEditingCategory({ ...editingCategory, seoKeywords: e.target.value })}
+                    placeholder="সরকারি চাকরি, govt jobs bangladesh, বিসিএস, নতুন সার্কুলার"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+
+                {/* Schema Mode & Custom JSON-LD */}
+                <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <div className="space-y-1 max-w-sm">
+                    <label className="font-bold text-slate-700 flex items-center gap-1.5">
+                      <Code2 className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Schema (JSON-LD) মোড</span>
+                    </label>
+                    <CustomSelect
+                      value={editingCategory.schemaMode === 'custom' ? 'custom' : 'auto'}
+                      onChange={(val: string) =>
+                        setEditingCategory({
+                          ...editingCategory,
+                          schemaMode: val === 'custom' ? 'custom' : 'auto',
+                        })
+                      }
+                      options={[
+                        { value: 'auto', label: 'অটো CollectionPage (সুপারিশকৃত)' },
+                        { value: 'custom', label: 'কাস্টম JSON-LD' },
+                      ]}
+                    />
+                  </div>
+                  {editingCategory.schemaMode === 'custom' ? (
+                    <div className="space-y-1">
+                      <label className="font-bold text-slate-700">কাস্টম JSON-LD</label>
+                      <textarea
+                        rows={5}
+                        value={editingCategory.customSchema || ''}
+                        onChange={(e) =>
+                          setEditingCategory({ ...editingCategory, customSchema: e.target.value })
+                        }
+                        placeholder={'{\n  "@context": "https://schema.org",\n  "@type": "CollectionPage",\n  "name": "..."\n}'}
+                        className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl font-mono text-[11px] leading-relaxed"
+                      />
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/60 text-[11px] text-emerald-900 space-y-0.5">
+                      <div className="font-bold">অটো-জেনারেটেড স্কিমা সক্রিয় আছে</div>
+                      <p className="text-emerald-800">
+                        ক্যাটাগরি পেজে স্বয়ংক্রিয়ভাবে <strong>CollectionPage</strong> ও <strong>BreadcrumbList</strong> স্কিমা যুক্ত হবে।
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
                 <button
                   type="button"
@@ -904,7 +1230,7 @@ export default function JobCategorySearchManager() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSavingCategory}
+                  disabled={isSavingCategory || isUploadingFeature || isUploadingOg}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-xl disabled:opacity-50 cursor-pointer"
                 >
                   {isSavingCategory ? 'সংরক্ষণ হচ্ছে...' : 'সংরক্ষণ করুন'}
