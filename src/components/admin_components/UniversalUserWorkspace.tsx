@@ -100,21 +100,188 @@ const formatSafeDate = (val: any, withTime = false): string => {
   return withTime ? d.toLocaleString('bn-BD') : d.toLocaleDateString('bn-BD');
 };
 
-const normalizeEduLevel = (raw?: string): string => {
-  const val = String(raw || '').trim();
-  if (!val) return 'স্নাতক (অনার্স)';
-  if (EDUCATION_LEVEL_OPTIONS.some((o) => o.value === val)) return val;
-  const low = val.toLowerCase();
-  if (low.includes('jsc') || low.includes('jdc') || low.includes('জেএসসি') || low.includes('৮ম')) return 'জেএসসি (JSC) / জেডিসি (JDC)';
-  if (low === 'ssc' || low.includes('ssc') || low.includes('dakhil') || low.includes('এসএসসি') || low.includes('মাধ্যমিক')) {
-    if (!low.includes('উচ্চ') && !low.includes('hsc')) return 'মাধ্যমিক (SSC)';
+const foldBanglaNukta = (s: string): string =>
+  s
+    .normalize('NFC')
+    .replace(/\u09AF\u09BC/g, '\u09DF')
+    .replace(/\u09A1\u09BC/g, '\u09DC')
+    .replace(/\u09A2\u09BC/g, '\u09DD');
+
+const firstNonEmpty = (...values: any[]): string => {
+  for (const v of values) {
+    const s = String(v ?? '').trim();
+    if (s) return s;
   }
-  if (low === 'hsc' || low.includes('hsc') || low.includes('alim') || low.includes('এইচএসসি') || low.includes('উচ্চ মাধ্যমিক')) return 'উচ্চ মাধ্যমিক (HSC)';
-  if (low.includes('diploma') || low.includes('ডিপ্লোমা')) return 'ডিপ্লোমা ইন ইঞ্জিনিয়ারিং';
-  if (low.includes('পাস কোর্স') || low.includes('pass course') || low === 'degree') return 'ডিগ্রি (পাস কোর্স)';
-  if (low.includes('master') || low.includes('msc') || low.includes('ma') || low.includes('mba') || low.includes('মাস্টার্স') || low.includes('স্নাতকোত্তর') || low.includes('কামিল')) return 'স্নাতকোত্তর (মাস্টার্স)';
-  if (low.includes('phd') || low.includes('mphil') || low.includes('doctor') || low.includes('পিএইচডি') || low.includes('এমফিল')) return 'উচ্চতর গবেষণা (এমফিল / পিএইচডি)';
-  if (low.includes('honour') || low.includes('graduation') || low.includes('bachelor') || low.includes('bsc') || low.includes('bba') || low.includes('ba') || low.includes('অনার্স') || low.includes('স্নাতক')) return 'স্নাতক (অনার্স)';
+  return '';
+};
+
+const DIVISION_ALIAS_MAP: Record<string, string> = {
+  CHITTAGONG: 'CHATTOGRAM',
+  BARISAL: 'BARISHAL',
+  MYMENSHING: 'MYMENSINGH',
+  MYMENSHINGH: 'MYMENSINGH',
+};
+
+const DISTRICT_ALIAS_MAP: Record<string, string> = {
+  CHITTAGONG: 'CHATTOGRAM',
+  COMILLA: 'CUMILLA',
+  JESSORE: 'JASHORE',
+  BOGRA: 'BOGURA',
+  BARISAL: 'BARISHAL',
+  "COX'S BAZAR": 'COXS BAZAR',
+  COXSBAZAR: 'COXS BAZAR',
+  'COX BAZAR': 'COXS BAZAR',
+  'B.BARIA': 'BRAHMANBARIA',
+  'B-BARIA': 'BRAHMANBARIA',
+  'B BARIA': 'BRAHMANBARIA',
+  'CHAPAI NAWABGANJ': 'CHAPAINAWABGANJ',
+  NAWABGANJ: 'CHAPAINAWABGANJ',
+  NETRAKONA: 'NETROKONA',
+  LAXMIPUR: 'LAKSHMIPUR',
+  MAULVIBAZAR: 'MOULVIBAZAR',
+  KHAGRACHHARI: 'KHAGRACHARI',
+  JHALAKATI: 'JHALOKATHI',
+  JHALOKATI: 'JHALOKATHI',
+  JHALAKATHI: 'JHALOKATHI',
+  JHINAIDAH: 'JHENAIDAH',
+  JHENAIDA: 'JHENAIDAH',
+  MUNSIGANJ: 'MUNSHIGANJ',
+  GOPALGONJ: 'GOPALGANJ',
+  MANIKGONJ: 'MANIKGANJ',
+  NARAYANGONJ: 'NARAYANGANJ',
+  SIRAJGONJ: 'SIRAJGANJ',
+  HABIGONJ: 'HABIGANJ',
+  SUNAMGONJ: 'SUNAMGANJ',
+  KISHOREGONJ: 'KISHOREGANJ',
+  SHORIATPUR: 'SHARIATPUR',
+  CHUADANAGA: 'CHUADANGA',
+  PANCHAGHAR: 'PANCHAGARH',
+  KURIGRUM: 'KURIGRAM',
+  NARSINGDHI: 'NARSINGDI',
+  FARIDPORE: 'FARIDPUR',
+  RAJSHAI: 'RAJSHAHI',
+  RANGAMATTI: 'RANGAMATI',
+};
+
+const resolveEnglishDivision = (raw?: string | null): string => {
+  const cleaned = foldBanglaNukta(String(raw ?? '').trim());
+  if (!cleaned) return 'DHAKA';
+  const stripped = cleaned.replace(/\s*(division|বিভাগ)\s*/gi, ' ').trim();
+  const upper = stripped.toUpperCase().replace(/\s+/g, ' ');
+  if (DIVISION_ALIAS_MAP[upper]) return DIVISION_ALIAS_MAP[upper];
+  for (const [enKey, data] of Object.entries(BD_DIVISIONS_MAP)) {
+    const bnFolded = foldBanglaNukta(data.bn);
+    if (upper === enKey || upper.includes(enKey) || stripped.includes(bnFolded) || cleaned.includes(bnFolded)) {
+      return enKey;
+    }
+  }
+  return normalizeToEnglishDivision(stripped) || 'DHAKA';
+};
+
+const resolveEnglishDistrict = (raw?: string | null): string => {
+  const cleaned = foldBanglaNukta(String(raw ?? '').trim());
+  if (!cleaned) return 'DHAKA';
+  const stripped = cleaned.replace(/\s*(district|zilla|জেলা)\s*/gi, ' ').trim();
+  const upper = stripped.toUpperCase().replace(/['’]/g, "'").replace(/\s+/g, ' ');
+  const upperNoApos = upper.replace(/'/g, '');
+  if (DISTRICT_ALIAS_MAP[upper]) return DISTRICT_ALIAS_MAP[upper];
+  if (DISTRICT_ALIAS_MAP[upperNoApos]) return DISTRICT_ALIAS_MAP[upperNoApos];
+  for (const divData of Object.values(BD_DIVISIONS_MAP)) {
+    for (const d of divData.districts) {
+      const bnFolded = foldBanglaNukta(d.bn);
+      if (upper === d.en || upperNoApos === d.en || stripped === bnFolded) {
+        return d.en;
+      }
+    }
+  }
+  for (const divData of Object.values(BD_DIVISIONS_MAP)) {
+    for (const d of divData.districts) {
+      const bnFolded = foldBanglaNukta(d.bn);
+      if (upperNoApos.includes(d.en) || stripped.includes(bnFolded) || cleaned.includes(bnFolded)) {
+        return d.en;
+      }
+    }
+  }
+  return normalizeToEnglishDistrict(stripped) || 'DHAKA';
+};
+
+const resolveLocationPair = (rawDiv?: string | null, rawDist?: string | null): { division: string; district: string } => {
+  const normDist = resolveEnglishDistrict(rawDist);
+  let normDiv = resolveEnglishDivision(rawDiv);
+  const isKnownDistrict = Object.values(BD_DIVISIONS_MAP).some((d) =>
+    d.districts.some((dist) => dist.en === normDist),
+  );
+  if (isKnownDistrict) {
+    const expectedDivForDist = getDivisionForDistrict(normDist);
+    const validDistrictsForDiv = getDistrictsForDivision(normDiv).map((d) => d.en);
+    if (expectedDivForDist && !validDistrictsForDiv.includes(normDist)) {
+      normDiv = expectedDivForDist;
+    }
+  }
+  return { division: normDiv, district: normDist };
+};
+
+const normalizeEduLevel = (raw?: string): string => {
+  const val = foldBanglaNukta(String(raw || '').trim());
+  if (!val) return 'স্নাতক (অনার্স)';
+  const exact = EDUCATION_LEVEL_OPTIONS.find((o) => foldBanglaNukta(o.value) === val);
+  if (exact) return exact.value;
+  const low = val.toLowerCase();
+  if (/\b(jsc|jdc|8th|class\s*8|junior)\b/.test(low) || low.includes('জেএসসি') || low.includes('জেডিসি') || low.includes('৮ম')) {
+    return 'জেএসসি (JSC) / জেডিসি (JDC)';
+  }
+  if (/\b(phd|ph\.d|mphil|m\.phil|doctorate|doctor)\b/.test(low) || low.includes('পিএইচডি') || low.includes('এমফিল') || low.includes('উচ্চতর গবেষণা')) {
+    return 'উচ্চতর গবেষণা (এমফিল / পিএইচডি)';
+  }
+  if (/\b(diploma|polytechnic)\b/.test(low) || low.includes('ডিপ্লোমা')) {
+    return 'ডিপ্লোমা ইন ইঞ্জিনিয়ারিং';
+  }
+  if (
+    (/\b(hsc|h\.s\.c|alim|a[\s-]?level)\b/.test(low) || low.includes('এইচএসসি') || low.includes('আলিম') || low.includes('উচ্চ মাধ্যমিক') || low.includes('higher secondary'))
+  ) {
+    return 'উচ্চ মাধ্যমিক (HSC)';
+  }
+  if (
+    (/\b(ssc|s\.s\.c|dakhil|o[\s-]?level|secondary)\b/.test(low) || low.includes('এসএসসি') || low.includes('দাখিল') || low.includes('মাধ্যমিক')) &&
+    !low.includes('উচ্চ') &&
+    !low.includes('higher')
+  ) {
+    return 'মাধ্যমিক (SSC)';
+  }
+  if (
+    low.includes('পাস কোর্স') ||
+    low.includes('pass course') ||
+    low.includes('degree (pass)') ||
+    low.includes('degree pass') ||
+    low.includes('(pass)') ||
+    low === 'degree' ||
+    low === 'ডিগ্রি'
+  ) {
+    return 'ডিগ্রি (পাস কোর্স)';
+  }
+  if (
+    /\b(masters?|m\.?sc|m\.?s|m\.?a|m\.?ba|m\.?ss|m\.?com|ll\.?m|m\.?ed|m\.?pharm|mph|fcps|kamil)\b/.test(low) ||
+    low.includes('মাস্টার্স') ||
+    low.includes('স্নাতকোত্তর') ||
+    low.includes('কামিল')
+  ) {
+    return 'স্নাতকোত্তর (মাস্টার্স)';
+  }
+  if (
+    /\b(honours?|honors?|graduation|graduate|bachelors?|b\.?sc|b\.?ba|b\.?ss|b\.?a|b\.?com|ll\.?b|b\.?ed|b\.?pharm|mbbs|b\.?d\.?s|fazil)\b/.test(low) ||
+    low.includes('অনার্স') ||
+    low.includes('স্নাতক') ||
+    low.includes('ফাজিল') ||
+    low.includes('বিএসসি') ||
+    low.includes('বিবিএ') ||
+    low.includes('বিএসএস') ||
+    low.includes('বিকম') ||
+    low.includes('এমবিবিএস') ||
+    low.includes('বিডিএস') ||
+    low.includes('ডিগ্রি')
+  ) {
+    return 'স্নাতক (অনার্স)';
+  }
   return val;
 };
 
@@ -136,20 +303,33 @@ const normalizeEducationRecord = (edu: any): EducationRecord => {
     edu?.marks ??
     (isNumericResultType ? rawResultType : '');
 
-  const rawBoardOrUni =
-    edu?.boardOrUni ||
-    edu?.boardUniversity ||
-    edu?.boardOrUniversity ||
-    edu?.institution ||
-    '';
+  const rawBoardOrUni = firstNonEmpty(
+    edu?.boardOrUni,
+    edu?.boardUniversity,
+    edu?.boardOrUniversity,
+    edu?.institution,
+    edu?.institutionName,
+  );
+  const resolvedDegree = firstNonEmpty(
+    edu?.degree,
+    edu?.examTitle,
+    edu?.degreeName,
+    edu?.examName,
+    edu?.level,
+    edu?.degreeLevel,
+    edu?.examLevel,
+    edu?.exam,
+  );
 
   return {
     ...edu,
-    level: normalizeEduLevel(edu?.level || edu?.degreeLevel || edu?.examLevel || edu?.exam || edu?.degree),
-    degree: edu?.degree || edu?.examTitle || edu?.degreeName || edu?.examName || edu?.level || '',
-    board: edu?.board || '',
-    university: edu?.university || edu?.institute || '',
-    boardOrUni: rawBoardOrUni || [edu?.board, edu?.university || edu?.institute].filter(Boolean).join(' / '),
+    level: normalizeEduLevel(
+      firstNonEmpty(edu?.level, edu?.degreeLevel, edu?.examLevel, edu?.exam, edu?.degree, edu?.examTitle, edu?.degreeName, edu?.examName),
+    ),
+    degree: resolvedDegree,
+    board: firstNonEmpty(edu?.board),
+    university: firstNonEmpty(edu?.university, edu?.institute),
+    boardOrUni: rawBoardOrUni || [firstNonEmpty(edu?.board), firstNonEmpty(edu?.university, edu?.institute)].filter(Boolean).join(' / '),
     year: String(edu?.year || edu?.passingYear || edu?.passYear || ''),
     result: resolvedResult !== undefined && resolvedResult !== null ? String(resolvedResult) : '',
     resultType: normalizedResultType as any,
@@ -158,12 +338,66 @@ const normalizeEducationRecord = (edu: any): EducationRecord => {
   };
 };
 
+const WORKSPACE_QUOTA_OPTIONS = [
+  ...QUOTA_SELECT_OPTIONS.slice(0, -1),
+  { value: 'women', label: 'মহিলা / নারী কোটা (Women Quota)' },
+  ...QUOTA_SELECT_OPTIONS.slice(-1),
+];
+
 const normalizeQuotaValue = (q?: string | null): string => {
-  const raw = String(q || 'none').trim();
+  const raw = foldBanglaNukta(String(q ?? '').trim());
+  if (!raw) return 'none';
   const val = raw.toLowerCase();
-  if (!val || val === 'none') return 'none';
+  if (WORKSPACE_QUOTA_OPTIONS.some((o) => o.value === val)) return val;
   if (val === 'ethnic_minority') return 'tribal';
-  if (QUOTA_SELECT_OPTIONS.some((o) => o.value === val)) return val;
+  if (val === 'ansar_vdp' || val === 'ansar-vdp') return 'ansar';
+  if (val === 'ff' || val === 'freedom') return 'freedom_fighter';
+  if (
+    val === 'none' ||
+    val === 'no' ||
+    val === 'n/a' ||
+    val === 'na' ||
+    val === 'general' ||
+    val.includes('সাধারণ') ||
+    val.includes('কোনো কোটা') ||
+    val.includes('কোটা নেই') ||
+    val.includes('নেই')
+  ) {
+    return 'none';
+  }
+  if (val.includes('freedom') || val.includes('মুক্তিযোদ্ধা') || val.includes('মুক্তি') || val.includes('ff quota') || val.includes('ff_quota')) {
+    return 'freedom_fighter';
+  }
+  if (val.includes('disabled') || val.includes('disability') || val.includes('handicap') || val.includes('physically challenged') || val.includes('প্রতিবন্ধী')) {
+    return 'disabled';
+  }
+  if (
+    val.includes('tribal') ||
+    val.includes('ethnic') ||
+    val.includes('indigenous') ||
+    val.includes('ক্ষুদ্র নৃ') ||
+    val.includes('নৃগোষ্ঠী') ||
+    val.includes('নৃ-গোষ্ঠী') ||
+    val.includes('আদিবাসী') ||
+    val.includes('উপজাতি')
+  ) {
+    return 'tribal';
+  }
+  if (val.includes('orphan') || val.includes('এতিম') || val.includes('নিবাসী')) {
+    return 'orphan';
+  }
+  if (val.includes('ansar') || val.includes('vdp') || val.includes('আনসার') || val.includes('ভিডিপি')) {
+    return 'ansar';
+  }
+  if (val.includes('departmental') || val.includes('dept') || val.includes('বিভাগীয়')) {
+    return 'departmental';
+  }
+  if (val.includes('women') || val.includes('female') || val.includes('মহিলা') || val.includes('নারী')) {
+    return 'women';
+  }
+  if (val.includes('ward') || val.includes('পোষ্য')) {
+    return 'ward';
+  }
   return 'other';
 };
 
@@ -173,7 +407,7 @@ const getQuotaLabel = (q?: string | null): string => {
   if (norm === 'other' && raw && raw.toLowerCase() !== 'other') {
     return raw;
   }
-  return QUOTA_SELECT_OPTIONS.find((o) => o.value === norm)?.label || 'সাধারণ প্রার্থী (কোনো কোটা প্রযোজ্য নয়)';
+  return WORKSPACE_QUOTA_OPTIONS.find((o) => o.value === norm)?.label || 'সাধারণ প্রার্থী (কোনো কোটা প্রযোজ্য নয়)';
 };
 
 const getEntryLabel = (entry: any): string => {
@@ -341,13 +575,7 @@ export default function UniversalUserWorkspace({
           : {};
         const rawDistrict = data.candidate.district || pDetails.district || 'Dhaka';
         const rawDivision = data.candidate.division || pDetails.division || 'Dhaka';
-        const normDist = normalizeToEnglishDistrict(rawDistrict) || rawDistrict;
-        const expectedDivForDist = getDivisionForDistrict(normDist);
-        let normDiv = normalizeToEnglishDivision(rawDivision) || rawDivision;
-        const validDistrictsForDiv = getDistrictsForDivision(normDiv).map((d) => d.en);
-        if (expectedDivForDist && !validDistrictsForDiv.includes(normDist)) {
-          normDiv = expectedDivForDist;
-        }
+        const { division: normDiv, district: normDist } = resolveLocationPair(rawDivision, rawDistrict);
         const prefsObj =
           data.candidate.careerPreferences && typeof data.candidate.careerPreferences === 'object'
             ? data.candidate.careerPreferences
@@ -373,7 +601,8 @@ export default function UniversalUserWorkspace({
           nationality: data.candidate.nationality || 'বাংলাদেশি (Bangladeshi)',
           quota: (() => {
             const q = String(data.candidate.quota || 'none').trim();
-            return q.toLowerCase() === 'ethnic_minority' ? 'tribal' : (q || 'none');
+            const normQ = normalizeQuotaValue(q);
+            return normQ === 'other' ? (q || 'other') : normQ;
           })(),
           district: normDist,
           division: normDiv,
@@ -385,9 +614,14 @@ export default function UniversalUserWorkspace({
             division: normDiv,
             district: normDist,
             upazilaThana: pDetails.upazilaThana || resolvedUpazila,
+            upazila: pDetails.upazila || resolvedUpazila,
+            thana: pDetails.thana || resolvedUpazila,
           },
           permanentAddressDetails: {
             ...permDetails,
+            ...(permDetails.district || permDetails.division
+              ? resolveLocationPair(permDetails.division || normDiv, permDetails.district || normDist)
+              : {}),
           },
           expectedSalary: String(resolvedSalary || ''),
           address: data.candidate.address || data.candidate.presentAddress || '',
@@ -675,10 +909,29 @@ export default function UniversalUserWorkspace({
         ((mergedPrefs as any)?.preferredSalaryMin ? String((mergedPrefs as any).preferredSalaryMin) : '') ||
         formData.expectedSalary ||
         '';
+      const { division: mergedDiv, district: mergedDist } = resolveLocationPair(
+        data.candidate?.division || (mergedPDetails as any).division || formData.division || (formData.presentAddressDetails as any)?.division,
+        data.candidate?.district || (mergedPDetails as any).district || formData.district || (formData.presentAddressDetails as any)?.district,
+      );
       const mergedCandidate = {
         ...formData,
         ...data.candidate,
+        quota: (() => {
+          const rawQ = String(data.candidate?.quota ?? formData.quota ?? 'none').trim();
+          const normQ = normalizeQuotaValue(rawQ);
+          return normQ === 'other' ? (rawQ || 'other') : normQ;
+        })(),
+        division: mergedDiv,
+        district: mergedDist,
         upazila: mergedUpazila,
+        presentAddressDetails: {
+          ...mergedPDetails,
+          division: mergedDiv,
+          district: mergedDist,
+          upazilaThana: mergedUpazila,
+          upazila: mergedUpazila,
+          thana: mergedUpazila,
+        },
         expectedSalary: mergedSalary,
         education: returnedEduRaw
           ? sortEducationsHighestFirst(returnedEduRaw.map(normalizeEducationRecord))
@@ -1271,7 +1524,7 @@ export default function UniversalUserWorkspace({
                     <CustomSelect
                       value={normalizeQuotaValue(formData.quota)}
                       onChange={(val: string) => updateField('quota', val)}
-                      options={QUOTA_SELECT_OPTIONS}
+                      options={WORKSPACE_QUOTA_OPTIONS}
                     />
                     {normalizeQuotaValue(formData.quota) === 'other' && (
                       <input
@@ -1291,27 +1544,42 @@ export default function UniversalUserWorkspace({
                     <h4 className="text-xs font-black text-slate-800">বর্তমান ঠিকানা (Present Address)</h4>
                   </div>
 
-                  <AddressLocationFields
-                    division={formData.division || ''}
-                    district={formData.district || ''}
-                    upazila={(formData as any).upazila || ''}
-                    onLocationChange={({ division, district, upazila }) => {
-                      setFormData((prev) => ({
-                        ...prev,
-                        division,
-                        district,
-                        upazila,
-                        presentAddressDetails: {
-                          ...(prev.presentAddressDetails || {}),
-                          division,
-                          district,
-                          upazilaThana: upazila,
-                          upazila,
-                          thana: upazila,
-                        },
-                      } as any));
-                    }}
-                  />
+                  {(() => {
+                    const syncedLoc = resolveLocationPair(
+                      formData.division || formData.presentAddressDetails?.division,
+                      formData.district || formData.presentAddressDetails?.district,
+                    );
+                    const syncedUpazila =
+                      (formData as any).upazila ||
+                      formData.presentAddressDetails?.upazilaThana ||
+                      (formData.presentAddressDetails as any)?.upazila ||
+                      (formData.presentAddressDetails as any)?.thana ||
+                      '';
+                    return (
+                      <AddressLocationFields
+                        division={syncedLoc.division}
+                        district={syncedLoc.district}
+                        upazila={syncedUpazila}
+                        onLocationChange={({ division, district, upazila }) => {
+                          const nextLoc = resolveLocationPair(division, district);
+                          setFormData((prev) => ({
+                            ...prev,
+                            division: nextLoc.division,
+                            district: nextLoc.district,
+                            upazila,
+                            presentAddressDetails: {
+                              ...(prev.presentAddressDetails || {}),
+                              division: nextLoc.division,
+                              district: nextLoc.district,
+                              upazilaThana: upazila,
+                              upazila,
+                              thana: upazila,
+                            },
+                          } as any));
+                        }}
+                      />
+                    );
+                  })()}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
@@ -1688,9 +1956,12 @@ export default function UniversalUserWorkspace({
                           }
                           const combinedBoardUni = [cleanBoard, cleanUni].filter(Boolean).join(' / ') || tempEdu.boardOrUni || '';
                           const currentList = [...(formData.education || [])];
+                          const cleanDegree = String(tempEdu.degree || '').trim();
                           const normalizedEdu = {
                             ...tempEdu,
-                            examTitle: tempEdu.degree,
+                            level: normalizeEduLevel(tempEdu.level || cleanDegree),
+                            degree: cleanDegree,
+                            examTitle: cleanDegree,
                             board: cleanBoard || undefined,
                             university: cleanUni || undefined,
                             boardOrUni: combinedBoardUni,
@@ -1726,13 +1997,25 @@ export default function UniversalUserWorkspace({
                 {/* Education List */}
                 {(formData.education && formData.education.length > 0) ? (
                   <div className="space-y-3">
-                    {formData.education.map((edu, idx) => (
+                    {formData.education.map((edu, idx) => {
+                      const eduAny = edu as any;
+                      const displayLevel = normalizeEduLevel(
+                        firstNonEmpty(edu.level, eduAny.degreeLevel, eduAny.examLevel, eduAny.exam, edu.degree, eduAny.examTitle, eduAny.degreeName, eduAny.examName),
+                      );
+                      const displayDegree = firstNonEmpty(
+                        edu.degree,
+                        eduAny.examTitle,
+                        eduAny.degreeName,
+                        eduAny.examName,
+                        displayLevel,
+                      ) || 'শিক্ষাগত যোগ্যতা';
+                      return (
                       <div key={idx} className="bg-slate-50 p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-slate-900 text-sm">{edu.degree || edu.level}</span>
+                            <span className="font-bold text-slate-900 text-sm">{displayDegree}</span>
                             <span className="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded text-[10px]">
-                              {edu.level}
+                              {displayLevel}
                             </span>
                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
                               edu.verificationStatus === 'VERIFIED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
@@ -1743,7 +2026,7 @@ export default function UniversalUserWorkspace({
                           <div className="text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             {edu.board && <span><strong>বোর্ড:</strong> {edu.board}</span>}
                             {edu.university && <span>{edu.board ? '| ' : ''}<strong>বিশ্ববিদ্যালয়:</strong> {edu.university}</span>}
-                            {!edu.board && !edu.university && <span><strong>বোর্ড/বিশ্ববিদ্যালয়:</strong> {edu.boardOrUni}</span>}
+                            {!edu.board && !edu.university && <span><strong>বোর্ড/বিশ্ববিদ্যালয়:</strong> {edu.boardOrUni || 'উল্লেখ নেই'}</span>}
                             <span>| <strong>পাসের সন:</strong> {edu.year || 'চলমান'}</span>
                           </div>
                           <div className="text-slate-600">
@@ -1782,7 +2065,8 @@ export default function UniversalUserWorkspace({
                           </button>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="py-8 text-center text-slate-400 text-xs bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
