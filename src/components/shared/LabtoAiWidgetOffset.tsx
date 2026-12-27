@@ -1,33 +1,53 @@
 'use client';
 
 import { useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 
 /**
- * Lifts the labtoai floating chat launcher above MobileBottomNav on mobile viewports (<768px)
- * by injecting a responsive CSS rule into the widget's open shadowRoot.
+ * Positions the labtoai floating chat launcher on the bottom-left and keeps it
+ * above MobileBottomNav (and above the sticky apply bar on /jobs/[id]) on mobile viewports.
  */
 export default function LabtoAiWidgetOffset() {
+  const pathname = usePathname();
+  const hasJobStickyBar = Boolean(pathname && /^\/jobs\/[^/]+/.test(pathname) && ![
+    '/jobs/bachelor-degree',
+    '/jobs/diploma-pass',
+    '/jobs/hsc-pass',
+    '/jobs/jsc-pass',
+    '/jobs/masters-degree',
+    '/jobs/no-experience',
+    '/jobs/ssc-pass',
+  ].includes(pathname));
+
   useEffect(() => {
     const STYLE_ID = 'cs-labtoai-mobile-offset';
     const HOST_ID = 'ai-shopping-widget-host';
+    const mobileBottom = hasJobStickyBar ? '146px' : '78px';
 
     const applyOffset = (): boolean => {
       const host = document.getElementById(HOST_ID);
       const shadow = host?.shadowRoot;
       if (!shadow) return false;
-      if (shadow.getElementById(STYLE_ID)) return true;
 
-      const style = document.createElement('style');
-      style.id = STYLE_ID;
+      let style = shadow.getElementById(STYLE_ID) as HTMLStyleElement | null;
+      if (!style) {
+        style = document.createElement('style');
+        style.id = STYLE_ID;
+        shadow.appendChild(style);
+      }
       style.textContent = `
+        #ai-shopping-widget-container > div {
+          left: 20px !important;
+          right: auto !important;
+        }
         @media (max-width: 767px) {
           #ai-shopping-widget-container > div {
-            bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
-            right: 14px !important;
+            bottom: calc(${mobileBottom} + env(safe-area-inset-bottom, 0px)) !important;
+            left: 14px !important;
+            right: auto !important;
           }
         }
       `;
-      shadow.appendChild(style);
       return true;
     };
 
@@ -56,7 +76,7 @@ export default function LabtoAiWidgetOffset() {
       window.clearTimeout(timeout);
       observer.disconnect();
     };
-  }, []);
+  }, [hasJobStickyBar]);
 
   return null;
 }

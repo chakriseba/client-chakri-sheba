@@ -1,4 +1,5 @@
 import { emptyCandidateProfile } from '@/data/candidateDefaults';
+import { getAllDistrictsList } from '@/constants';
 import { toBn } from '@/lib/utils';
 import { 
   JobCircular, 
@@ -862,7 +863,22 @@ export const storage = {
       if (!districtsStr.toLowerCase().includes(userDist)) {
         isEligible = false;
         districtMeets = false;
-        addReason(`জেলা কোটা সীমাবদ্ধ: আপনার জেলা (${profile.district}) এই বিজ্ঞপ্তির অনুমোদিত জেলা তালিকায় (${districtsStr}) নেই`, 'fail', '/dashboard/profile?tab=personal&focus=district');
+        const distList = getAllDistrictsList();
+        const toBnDistrict = (raw: string): string => {
+          const clean = raw.trim();
+          if (!clean) return clean;
+          const found = distList.find(
+            (d) => d.en.toLowerCase() === clean.toLowerCase() || d.bn === clean,
+          );
+          return found ? found.bn : clean;
+        };
+        const allowedDistBn = districtsStr
+          .split(/[,،]+/)
+          .map(toBnDistrict)
+          .filter(Boolean)
+          .join(', ');
+        const userDistBn = toBnDistrict(profile.district);
+        addReason(`শুধু ${allowedDistBn} জেলার জন্য প্রযোজ্য (আপনার জেলা : ${userDistBn})।`, 'fail', '/dashboard/profile?tab=personal&focus=district');
       } else {
         addReason(`জেলা কোটা পূরণ হয়েছে (${profile.district})`, 'pass');
       }

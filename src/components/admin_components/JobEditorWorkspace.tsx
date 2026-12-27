@@ -38,6 +38,7 @@ import FluidTabBar from './layout/FluidTabBar';
 import RichTextEditor from '@/components/common/RichTextEditor';
 import { CustomSelect } from '@/components/ui/Select';
 import { getAllDistrictsList } from '@/constants';
+import DistrictMultiSelect from '@/components/admin_components/DistrictMultiSelect';
 
 export interface JobEditorWorkspaceProps {
   job?: JobCircular | null;
@@ -1186,11 +1187,12 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                     </div>
 
                     <div className="sm:col-span-2 space-y-1">
-                      <label className="text-xs font-bold text-slate-700">সার্বিক প্রযোজ্য জেলা</label>
-                      <CustomSelect
+                      <label className="text-xs font-bold text-slate-700">সার্বিক প্রযোজ্য জেলা (একাধিক নির্বাচনযোগ্য)</label>
+                      <DistrictMultiSelect
                         value={districts || 'সকল জেলার যোগ্য প্রার্থীগণ আবেদন করতে পারবেন'}
                         onChange={(val: string) => setDistricts(val)}
-                        options={overallDistrictOptions}
+                        allValue="সকল জেলার যোগ্য প্রার্থীগণ আবেদন করতে পারবেন"
+                        allLabel="সকল জেলা (All Districts)"
                         placeholder="সকল জেলা (All Districts)"
                       />
                     </div>
@@ -1474,18 +1476,14 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                                 />
                               </div>
                               <div className="space-y-1">
-                                <label className="text-[11px] font-bold text-slate-600">পদভিত্তিক জেলা কোটা</label>
-                                <CustomSelect
+                                <label className="text-[11px] font-bold text-slate-600">পদভিত্তিক জেলা কোটা (একাধিক নির্বাচনযোগ্য)</label>
+                                <DistrictMultiSelect
                                   value={pos.districts || ''}
                                   onChange={(val: string) => handleUpdatePosition(idx, 'districts', val)}
-                                  options={[
-                                    { value: '', label: 'সার্কুলারের সাধারণ জেলা প্রযোজ্য' },
-                                    ...allDistricts.map((d) => ({ value: d.bn, label: `${d.bn} (${d.en})` })),
-                                    ...(pos.districts && !allDistricts.some((d) => d.bn === pos.districts)
-                                      ? [{ value: pos.districts, label: pos.districts }]
-                                      : []),
-                                  ]}
+                                  allValue=""
+                                  allLabel="সার্কুলারের সাধারণ জেলা প্রযোজ্য"
                                   placeholder="সার্কুলারের সাধারণ জেলা প্রযোজ্য"
+                                  compact
                                 />
                               </div>
                             </div>

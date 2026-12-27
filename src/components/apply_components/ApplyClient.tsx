@@ -1224,12 +1224,14 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                               return (
                                 <li key={rIdx} className="flex flex-wrap items-center justify-between gap-2 bg-white/80 px-3 py-1.5 rounded-lg border border-amber-200/80">
                                   <span className="text-amber-900 font-medium">{reason}</span>
-                                  <Link
-                                    href={cta.href}
-                                    className="text-[11px] font-bold text-emerald-700 hover:underline whitespace-nowrap"
-                                  >
-                                    {cta.label} →
-                                  </Link>
+                                  {cta.href !== primaryCta.href && (
+                                    <Link
+                                      href={cta.href}
+                                      className="text-[11px] font-bold text-emerald-700 hover:underline whitespace-nowrap"
+                                    >
+                                      {cta.label} →
+                                    </Link>
+                                  )}
                                 </li>
                               );
                             })}

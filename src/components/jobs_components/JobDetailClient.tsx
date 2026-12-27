@@ -1310,8 +1310,13 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 </th>
                 <td className="sm:w-2/3 px-4 py-2.5 sm:py-3 font-medium">
                   {resolvedOfficialLink ? (
-                    <a href={resolvedOfficialLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-emerald-700 hover:underline break-all font-semibold">
-                      <span>{resolvedOfficialLink}</span>
+                    <a
+                      href={resolvedOfficialLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 transition-colors font-semibold text-xs sm:text-sm"
+                    >
+                      <span>অফিশিয়াল ওয়েবসাইটে আবেদন করুন</span>
                       <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                     </a>
                   ) : (
