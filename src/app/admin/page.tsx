@@ -85,6 +85,7 @@ const CouponsRaffleManagement = dynamic(() => import('@/components/admin_compone
 const WebsiteBuilder = dynamic(() => import('@/components/admin_components/WebsiteBuilder'), { ssr: false, loading: AdminTabLoader });
 const SourceRegistryManagement = dynamic(() => import('@/components/admin_components/SourceRegistryManagement'), { ssr: false, loading: AdminTabLoader });
 const SmsNotificationsManagement = dynamic(() => import('@/components/admin_components/SmsNotificationsManagement'), { ssr: false, loading: AdminTabLoader });
+const EmailTemplatesManager = dynamic(() => import('@/components/admin_components/EmailTemplatesManager'), { ssr: false, loading: AdminTabLoader });
 const SystemSettingsDiagnostics = dynamic(() => import('@/components/admin_components/SystemSettingsDiagnostics'), { ssr: false, loading: AdminTabLoader });
 const DynamicContentManager = dynamic(() => import('@/components/admin_components/DynamicContentManager'), { ssr: false, loading: AdminTabLoader });
 const WebsiteCmsSeoManagement = dynamic(() => import('@/components/admin_components/WebsiteCmsSeoManagement'), { ssr: false, loading: AdminTabLoader });
@@ -2021,12 +2022,13 @@ function AdminContent() {
           icon: Bell, 
           badge: 'সক্রিয়',
           badgeColor: 'bg-emerald-600 text-white',
-          keywords: ['এসএমএস', 'sms', 'notification', 'মেসেজ', 'ব্রডকাস্ট', 'টেমপ্লেট', 'অভিযোগ', 'সাপোর্ট'],
+          keywords: ['এসএমএস', 'sms', 'notification', 'মেসেজ', 'ব্রডকাস্ট', 'টেমপ্লেট', 'অভিযোগ', 'সাপোর্ট', 'ইমেইল', 'email'],
           subTabs: [
             { id: 'job-reports', label: 'ভুয়া সার্কুলার ও অভিযোগ সেল' },
             { id: 'support-tickets', label: 'সাপোর্ট টিকেট ও হেল্পডেস্ক' },
             { id: 'notifications', label: 'নোটিফিকেশন ও ব্রডকাস্ট' },
-            { id: 'sms-status', label: 'এসএমএস গেটওয়ে ও ব্যালেন্স' }
+            { id: 'sms-status', label: 'এসএমএস গেটওয়ে ও ব্যালেন্স' },
+            { id: 'email-templates', label: 'ইমেইল টেমপ্লেটস' }
           ]
         },
         {
@@ -2151,6 +2153,7 @@ function AdminContent() {
       'notifications': 'notifications',
       'sms-status': 'notifications',
       'templates-delivery': 'notifications',
+      'email-templates': 'notifications',
       
       // 09. সিস্টেম ও সিকিউরিটি
       'system-health': 'settings',
@@ -2195,7 +2198,8 @@ function AdminContent() {
       'automation-center': { group: 'ড্যাশবোর্ড ও ওভারভিউ', label: 'অটোমেশন ও অ্যানালিটিক্স সেন্টার' },
       'analytics-seo': { group: 'ড্যাশবোর্ড ও ওভারভিউ', label: 'অ্যানালিটিক্স ও এসইও ইন্টেলিজেন্স' },
       'social-autopost': { group: 'অটোমেশন ও জব কালেক্টর', label: 'Telegram ও Facebook অটো-পোস্ট' },
-      'redirects': { group: 'ওয়েবসাইট CMS ও এসইও', label: 'URL রিডাইরেক্টস (301/302)' }
+      'redirects': { group: 'ওয়েবসাইট CMS ও এসইও', label: 'URL রিডাইরেক্টস (301/302)' },
+      'email-templates': { group: 'যোগাযোগ ও মেসেজিং', label: 'ইমেইল টেমপ্লেটস' }
     };
 
     if (SUB_TAB_TITLES[activeTab]) {
@@ -2946,11 +2950,11 @@ function AdminContent() {
 
               {/* Master Applications Table */}
               <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full text-left text-xs text-slate-700">
+                <table className="w-full min-w-[980px] text-left text-xs text-slate-700 align-top">
                   <thead className="bg-slate-50 text-slate-600 uppercase font-black text-[10px] tracking-wider border-b border-slate-200">
                     <tr>
                       {activeTab === 'payment-verification' && (
-                        <th className="py-3 px-3 w-8">
+                        <th className="py-3 px-2.5 w-9">
                           <input
                             type="checkbox"
                             checked={selectedPaymentIds.length === filteredApplications.length && filteredApplications.length > 0}
@@ -2966,12 +2970,12 @@ function AdminContent() {
                           />
                         </th>
                       )}
-                      <th className="py-3 px-3">আবেদন আইডি ও তারিখ</th>
-                      <th className="py-3 px-3">প্রার্থীর পরিচয় ও যোগাযোগ</th>
-                      <th className="py-3 px-3">বিজ্ঞপ্তি ও আবেদনকৃত পদ</th>
-                      <th className="py-3 px-3">পেমেন্ট ও TrxID</th>
-                      <th className="py-3 px-3">বর্তমান স্ট্যাটাস</th>
-                      <th className="py-3 px-3 text-right">পদক্ষেপ</th>
+                      <th className="py-3 px-3 min-w-[125px] whitespace-nowrap">আবেদন আইডি ও তারিখ</th>
+                      <th className="py-3 px-3 min-w-[195px]">প্রার্থীর পরিচয় ও যোগাযোগ</th>
+                      <th className="py-3 px-3 min-w-[185px] max-w-[240px]">বিজ্ঞপ্তি ও আবেদনকৃত পদ</th>
+                      <th className="py-3 px-3 min-w-[185px]">পেমেন্ট ও TrxID</th>
+                      <th className="py-3 px-3 min-w-[120px] whitespace-nowrap">বর্তমান স্ট্যাটাস</th>
+                      <th className="py-3 px-3 min-w-[200px] text-right whitespace-nowrap">পদক্ষেপ</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium">
@@ -2997,7 +3001,7 @@ function AdminContent() {
                           <tr key={app.id} className="hover:bg-slate-50/90 transition-colors group">
                             
                             {activeTab === 'payment-verification' && (
-                              <td className="py-3 px-3">
+                              <td className="py-3 px-2.5 w-9">
                                 <input
                                   type="checkbox"
                                   checked={selectedPaymentIds.includes(app.id)}
@@ -3008,20 +3012,20 @@ function AdminContent() {
                             )}
 
                             {/* 1. App ID & Date */}
-                            <td className="py-3 px-3 font-mono">
-                              <div className="flex items-center gap-1.5">
+                            <td className="py-3 px-3 font-mono whitespace-nowrap">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="font-bold text-slate-900">{app.id}</span>
                                 {isUrgentDeadline && (
-                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-100 text-rose-700 animate-pulse inline-flex items-center gap-0.5" title="ডেডলাইন ১ দিনের মধ্যে!">
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-100 text-rose-700 animate-pulse inline-flex items-center gap-0.5 whitespace-nowrap" title="ডেডলাইন ১ দিনের মধ্যে!">
                                     <Zap className="w-2.5 h-2.5" /> জরুরি
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[10px] text-slate-400 mt-0.5 font-sans">
+                              <div className="text-[10px] text-slate-400 mt-0.5 font-sans whitespace-nowrap">
                                 {app.date || 'তারিখ অপ্রাপ্য'}
                               </div>
                               {app.teleTalkTrackingId && (
-                                <div className="text-[10px] text-emerald-800 font-bold font-mono mt-0.5 flex items-center gap-1 bg-emerald-50 px-1.5 py-0.2 rounded w-fit">
+                                <div className="text-[10px] text-emerald-800 font-bold font-mono mt-0.5 inline-flex items-center gap-1 bg-emerald-50 px-1.5 py-0.5 rounded w-fit whitespace-nowrap">
                                   <span>TT:</span>
                                   <span>{app.teleTalkTrackingId}</span>
                                 </div>
@@ -3029,37 +3033,37 @@ function AdminContent() {
                             </td>
 
                             {/* 2. Candidate Info & One-Click Contact */}
-                            <td className="py-3 px-3">
+                            <td className="py-3 px-3 min-w-[195px]">
                               <button
                                 type="button"
                                 onClick={() => openCandidateProfileModal((app as any).candidateId || app.candidatePhone, app.id)}
-                                className="font-black text-slate-900 hover:text-emerald-700 text-left cursor-pointer transition-colors flex items-center gap-1"
+                                className="font-black text-slate-900 hover:text-emerald-700 text-left cursor-pointer transition-colors inline-flex items-center gap-1 max-w-[210px]"
                                 title="ক্লিক করে প্রার্থীর ৩6০° প্রোফাইল, ওয়ালেট ও লাইফটাইম আবেদন হিস্টোরি দেখুন"
                               >
-                                <span className="underline decoration-slate-300 hover:decoration-emerald-700 underline-offset-2">{app.candidateName}</span>
-                                <ExternalLink className="w-2.5 h-2.5 text-emerald-600" />
+                                <span className="underline decoration-slate-300 hover:decoration-emerald-700 underline-offset-2 truncate">{app.candidateName}</span>
+                                <ExternalLink className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
                               </button>
                               
-                              <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500">
-                                <span>{app.candidatePhone}</span>
+                              <div className="flex items-center gap-1.5 mt-1 text-[11px] text-slate-500 flex-wrap">
+                                <span className="whitespace-nowrap">{app.candidatePhone}</span>
                                 <span className="text-slate-300">•</span>
-                                <span className="text-slate-600 font-bold">{app.candidateDistrict || 'জেলা নেই'}</span>
+                                <span className="text-slate-600 font-bold whitespace-nowrap">{app.candidateDistrict || 'জেলা নেই'}</span>
                               </div>
 
                               {/* Candidate Trust Score & Sender Phone */}
-                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                              <div className="flex flex-wrap items-center gap-1 mt-1">
                                 {candCompletedCount > 0 ? (
-                                  <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 inline-flex items-center gap-1">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block" /> বিশ্বস্ত ({candCompletedCount} টি সম্পন্ন)
+                                  <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 inline-flex items-center gap-1 whitespace-nowrap">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block shrink-0" /> বিশ্বস্ত ({candCompletedCount} টি সম্পন্ন)
                                   </span>
                                 ) : (
-                                  <span className="text-[9px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded inline-flex items-center gap-1">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 inline-block" /> নতুন আবেদনকারী
+                                  <span className="text-[9px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded inline-flex items-center gap-1 whitespace-nowrap">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 inline-block shrink-0" /> নতুন আবেদনকারী
                                   </span>
                                 )}
 
                                 {app.senderPhone && app.senderPhone !== app.candidatePhone && (
-                                  <span className="text-[9px] font-mono text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded font-bold" title="প্রেরক মোবাইল নম্বর">
+                                  <span className="text-[9px] font-mono text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded font-bold whitespace-nowrap" title="প্রেরক মোবাইল নম্বর">
                                     প্রেরক: {app.senderPhone}
                                   </span>
                                 )}
@@ -3068,22 +3072,22 @@ function AdminContent() {
                                   <button
                                     type="button"
                                     onClick={() => setPaymentProofApp(app)}
-                                    className="text-[9px] font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.2 rounded border border-blue-200 cursor-pointer inline-flex items-center gap-1"
+                                    className="text-[9px] font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded border border-blue-200 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
                                     title="পেমেন্ট স্লিপের স্ক্রিনশট প্রিভিউ দেখুন"
                                   >
-                                    <Camera className="w-2.5 h-2.5" /> প্রুফ
+                                    <Camera className="w-2.5 h-2.5 shrink-0" /> প্রুফ
                                   </button>
                                 )}
                               </div>
 
                               {/* WhatsApp & Call Shortcuts */}
-                              <div className="flex items-center gap-1.5 mt-1">
+                              <div className="flex flex-wrap items-center gap-1 mt-1">
                                 <a
                                   href={`tel:${app.candidatePhone}`}
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition-colors"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition-colors whitespace-nowrap"
                                   title="সরাসরি কল করুন"
                                 >
-                                  <Phone className="w-2.5 h-2.5 text-slate-600" />
+                                  <Phone className="w-2.5 h-2.5 text-slate-600 shrink-0" />
                                   <span>কল</span>
                                 </a>
 
@@ -3091,106 +3095,110 @@ function AdminContent() {
                                   href={`https://wa.me/88${app.candidatePhone ? app.candidatePhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${app.candidateName}, চাকরি সেবা অ্যাডমিন টিম থেকে আপনার "${app.jobTitle}" আবেদন (আইডি: ${app.id}) সংক্রান্ত বিষয়ে যোগাযোগ করা হচ্ছে।`)}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold transition-colors"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold transition-colors whitespace-nowrap"
                                   title="হোয়াটসঅ্যাপে সরাসরি মেসেজ পাঠান"
                                 >
-                                  <MessageCircle className="w-2.5 h-2.5 text-emerald-600" />
+                                  <MessageCircle className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
                                   <span>WhatsApp</span>
                                 </a>
                               </div>
                             </td>
 
                             {/* 3. Job Title & Organization */}
-                            <td className="py-3 px-3">
-                              <div className="font-bold text-slate-800 line-clamp-1" title={app.jobTitle}>
+                            <td className="py-3 px-3 min-w-[185px] max-w-[240px]">
+                              <div className="font-bold text-slate-800 line-clamp-2 leading-snug" title={app.jobTitle}>
                                 {app.jobTitle}
                               </div>
-                              <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-                                <Building className="w-3 h-3 text-slate-400" />
-                                <span className="line-clamp-1">{app.organization}</span>
+                              <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 min-w-0">
+                                <Building className="w-3 h-3 text-slate-400 shrink-0" />
+                                <span className="truncate" title={app.organization}>{app.organization}</span>
                               </div>
-                              <div className="text-[10px] font-bold text-emerald-700 mt-0.5">
+                              <div className="text-[10px] font-bold text-emerald-700 mt-0.5 truncate" title={app.postName || 'সাধারণ পদ'}>
                                 পদ: {app.postName || 'সাধারণ পদ'}
                               </div>
                             </td>
 
                             {/* 4. Payment Info & TrxID with Copy */}
-                            <td className="py-3 px-3 font-mono">
-                              <div className="font-bold text-slate-900 flex items-center gap-1">
+                            <td className="py-3 px-3 font-mono min-w-[185px] max-w-[230px]">
+                              <div className="font-bold text-slate-900 flex items-center gap-1.5 whitespace-nowrap">
                                 <span>৳{toBanglaNumber(app.totalAmount || 0)}</span>
-                                <span className="text-[10px] font-sans px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 font-bold">
+                                <span className="text-[10px] font-sans px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold whitespace-nowrap">
                                   {app.paymentMethod || 'bKash'}
                                 </span>
                               </div>
 
-                              <div className="flex items-center gap-1 mt-1">
-                                <span className="text-[11px] font-bold text-slate-600">
+                              <div className="flex items-center gap-1 mt-1 min-w-0">
+                                <span className="text-[11px] font-bold text-slate-600 truncate" title={app.trxId || 'অপেক্ষমাণ'}>
                                   Trx: {app.trxId || 'অপেক্ষমাণ'}
                                 </span>
                                 {app.trxId && (
                                   <button
                                     type="button"
                                     onClick={() => handleCopyTrxId(app.trxId!)}
-                                    className="p-1 hover:bg-slate-200 rounded text-slate-500 transition-colors cursor-pointer"
+                                    className="p-1 hover:bg-slate-200 rounded text-slate-500 transition-colors cursor-pointer shrink-0"
                                     title="TrxID কপি করুন"
                                   >
                                     <Copy className="w-3 h-3" />
                                   </button>
                                 )}
                                 {copiedTrxId === app.trxId && (
-                                  <span className="text-[9px] font-sans font-bold text-emerald-700 animate-fadeIn">
+                                  <span className="text-[9px] font-sans font-bold text-emerald-700 animate-fadeIn whitespace-nowrap shrink-0">
                                     কপি হয়েছে!
                                   </span>
                                 )}
                               </div>
 
-                              {isDuplicateTrx && (
-                                <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
-                                  <AlertTriangle className="w-2.5 h-2.5 text-rose-600" />
-                                  <span>ডুপ্লিকেট TrxID ({duplicateTrxMap[cleanTrx]} বার)</span>
-                                </div>
-                              )}
+                              {/* Duplicate Warning & 1-Click Payment Dispute Pills */}
+                              {(isDuplicateTrx || appStatus === 'pending_payment') && (
+                                <div className="flex flex-wrap items-center gap-1 mt-1.5 font-sans">
+                                  {isDuplicateTrx && (
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[9px] font-bold whitespace-nowrap">
+                                      <AlertTriangle className="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                      <span>ডুপ্লিকেট TrxID ({duplicateTrxMap[cleanTrx]} বার)</span>
+                                    </span>
+                                  )}
 
-                              {/* 1-Click WhatsApp Payment Dispute Shortcuts */}
-                              {appStatus === 'pending_payment' && (
-                                <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                                  <a
-                                    href={`https://wa.me/88${app.candidatePhone ? app.candidatePhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${app.candidateName}, চাকরি সেবা অ্যাডমিন টিম থেকে আপনার "${app.jobTitle}" আবেদনের জন্য যোগাযোগ করা হচ্ছে। নির্ধারিত ফি ৳${app.totalAmount || 0}-এর বিপরীতে প্রেরিত TrxID-তে সমস্যা পাওয়া গেছে। অনুগ্রহ করে যাচাই করে জানান।`)}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-[9px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 px-1.5 py-0.5 rounded border border-amber-200 transition-colors inline-flex items-center gap-1"
-                                    title="টাকা কম বা অমিল থাকলে হোয়াটসঅ্যাপ মেসেজ পাঠান"
-                                  >
-                                    <MessageSquare className="w-2.5 h-2.5" /> টাকা অমিল
-                                  </a>
-                                  <a
-                                    href={`https://wa.me/88${app.candidatePhone ? app.candidatePhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${app.candidateName}, আপনার "${app.jobTitle}" আবেদনে প্রদত্ত TrxID "${app.trxId || ''}" টি ভুল দেখাচ্ছে বা ব্যাংকিং লেজারে ম্যাচ করছে না। অনুগ্রহ করে সঠিক TrxID টি লিখে জানান।`)}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-[9px] font-bold text-rose-800 bg-rose-50 hover:bg-rose-100 px-1.5 py-0.5 rounded border border-rose-200 transition-colors inline-flex items-center gap-1"
-                                    title="ভুল TrxID হলে হোয়াটসঅ্যাপ মেসেজ পাঠান"
-                                  >
-                                    <MessageSquare className="w-2.5 h-2.5" /> TrxID ভুল
-                                  </a>
+                                  {appStatus === 'pending_payment' && (
+                                    <>
+                                      <a
+                                        href={`https://wa.me/88${app.candidatePhone ? app.candidatePhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${app.candidateName}, চাকরি সেবা অ্যাডমিন টিম থেকে আপনার "${app.jobTitle}" আবেদনের জন্য যোগাযোগ করা হচ্ছে। নির্ধারিত ফি ৳${app.totalAmount || 0}-এর বিপরীতে প্রেরিত TrxID-তে সমস্যা পাওয়া গেছে। অনুগ্রহ করে যাচাই করে জানান।`)}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-[9px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 px-1.5 py-0.5 rounded border border-amber-200 transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+                                        title="টাকা কম বা অমিল থাকলে হোয়াটসঅ্যাপ মেসেজ পাঠান"
+                                      >
+                                        <MessageSquare className="w-2.5 h-2.5 shrink-0" /> টাকা অমিল
+                                      </a>
+                                      <a
+                                        href={`https://wa.me/88${app.candidatePhone ? app.candidatePhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${app.candidateName}, আপনার "${app.jobTitle}" আবেদনে প্রদত্ত TrxID "${app.trxId || ''}" টি ভুল দেখাচ্ছে বা ব্যাংকিং লেজারে ম্যাচ করছে না। অনুগ্রহ করে সঠিক TrxID টি লিখে জানান।`)}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-[9px] font-bold text-rose-800 bg-rose-50 hover:bg-rose-100 px-1.5 py-0.5 rounded border border-rose-200 transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+                                        title="ভুল TrxID হলে হোয়াটসঅ্যাপ মেসেজ পাঠান"
+                                      >
+                                        <MessageSquare className="w-2.5 h-2.5 shrink-0" /> TrxID ভুল
+                                      </a>
+                                    </>
+                                  )}
                                 </div>
                               )}
                             </td>
 
                             {/* 5. Live Status Badge */}
-                            <td className="py-3 px-3">
+                            <td className="py-3 px-3 min-w-[120px] whitespace-nowrap">
                               {appStatus === 'completed' ? (
                                 <div className="space-y-1">
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
-                                    <CheckCircle2 className="w-3 h-3 text-emerald-700" />
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+                                    <CheckCircle2 className="w-3 h-3 text-emerald-700 shrink-0" />
                                     <span>সম্পন্ন</span>
                                   </span>
                                   {app.teleTalkTrackingId && (
-                                    <div className="text-[10px] font-mono font-bold text-slate-700 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200 flex items-center gap-1 w-fit">
+                                    <div className="text-[10px] font-mono font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 flex items-center gap-1 w-fit whitespace-nowrap">
                                       <span>আইডি: {app.teleTalkTrackingId}</span>
                                       <button
                                         type="button"
                                         onClick={() => handleCopyField(app.teleTalkTrackingId!, 'ট্র্যাকিং আইডি')}
-                                        className="hover:text-emerald-700 cursor-pointer"
+                                        className="hover:text-emerald-700 cursor-pointer shrink-0"
                                         title="আইডি কপি করুন"
                                       >
                                         <Copy className="w-2.5 h-2.5" />
@@ -3198,49 +3206,49 @@ function AdminContent() {
                                     </div>
                                   )}
                                   {(!app.applicantCopyPdfUrl && !app.pdfUrl) ? (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
-                                      <AlertTriangle className="w-2.5 h-2.5" /> কপি বাকি
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-300 whitespace-nowrap">
+                                      <AlertTriangle className="w-2.5 h-2.5 shrink-0" /> কপি বাকি
                                     </span>
                                   ) : (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
-                                      <FileText className="w-2.5 h-2.5" /> কপি রেডি
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-800 border border-blue-200 whitespace-nowrap">
+                                      <FileText className="w-2.5 h-2.5 shrink-0" /> কপি রেডি
                                     </span>
                                   )}
                                 </div>
                               ) : appStatus === 'processing' ? (
                                 <div className="space-y-1">
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800">
-                                    <Clock className="w-3 h-3 text-blue-700" />
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 whitespace-nowrap">
+                                    <Clock className="w-3 h-3 text-blue-700 shrink-0" />
                                     <span>প্রসেসিং</span>
                                   </span>
                                   {(() => {
                                     const job = jobs.find(j => j.id === app.jobId);
                                     const ch = detectSubmissionChannel(app, job);
                                     return (
-                                      <div className="text-[10px] font-bold text-blue-700 bg-blue-50/90 px-1.5 py-0.2 rounded border border-blue-200 w-fit inline-flex items-center gap-1">
-                                        {ch === 'bank_erecruitment' ? <><FaBuildingColumns className="w-2.5 h-2.5" /> বাংলাদেশ ব্যাংক</> :
-                                         ch === 'corporate_portal' ? <><Building2 className="w-2.5 h-2.5" /> কর্পোরেট</> :
-                                         ch === 'hr_email' ? <><Mail className="w-2.5 h-2.5" /> HR ইমেইল</> :
-                                         ch === 'custom_portal' ? <><GraduationCap className="w-2.5 h-2.5" /> পোর্টাল</> :
-                                         ch === 'postal_offline' ? <><Send className="w-2.5 h-2.5" /> ডাকযোগে</> :
-                                         <><FaLandmarkFlag className="w-2.5 h-2.5" /> টেলিটক সরকারি</>}
+                                      <div className="text-[10px] font-bold text-blue-700 bg-blue-50/90 px-1.5 py-0.5 rounded border border-blue-200 w-fit inline-flex items-center gap-1 whitespace-nowrap">
+                                        {ch === 'bank_erecruitment' ? <><FaBuildingColumns className="w-2.5 h-2.5 shrink-0" /> বাংলাদেশ ব্যাংক</> :
+                                         ch === 'corporate_portal' ? <><Building2 className="w-2.5 h-2.5 shrink-0" /> কর্পোরেট</> :
+                                         ch === 'hr_email' ? <><Mail className="w-2.5 h-2.5 shrink-0" /> HR ইমেইল</> :
+                                         ch === 'custom_portal' ? <><GraduationCap className="w-2.5 h-2.5 shrink-0" /> পোর্টাল</> :
+                                         ch === 'postal_offline' ? <><Send className="w-2.5 h-2.5 shrink-0" /> ডাকযোগে</> :
+                                         <><FaLandmarkFlag className="w-2.5 h-2.5 shrink-0" /> টেলিটক সরকারি</>}
                                       </div>
                                     );
                                   })()}
                                 </div>
                               ) : appStatus === 'pending_payment' ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
-                                  <Clock className="w-3 h-3 text-amber-700" />
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
+                                  <Clock className="w-3 h-3 text-amber-700 shrink-0" />
                                   <span>অপেক্ষমাণ</span>
                                 </span>
                               ) : (
                                 <div className="space-y-1">
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">
-                                    <X className="w-3 h-3 text-rose-700" />
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
+                                    <X className="w-3 h-3 text-rose-700 shrink-0" />
                                     <span>বাতিল</span>
                                   </span>
                                   {(app.notes || app.rejectionReason) && (
-                                    <div className="text-[10px] font-medium text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 max-w-[140px] line-clamp-1" title={app.rejectionReason || app.notes}>
+                                    <div className="text-[10px] font-medium text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 max-w-[150px] truncate" title={app.rejectionReason || app.notes}>
                                       {app.rejectionReason || app.notes}
                                     </div>
                                   )}
@@ -3249,17 +3257,17 @@ function AdminContent() {
                             </td>
 
                             {/* 6. Inline Row Actions */}
-                            <td className="py-3 px-3 text-right">
-                              <div className="flex items-center justify-end gap-1.5">
+                            <td className="py-3 px-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center justify-end gap-1.5 flex-nowrap">
                                 
                                 {/* Vault Drawer Open Button */}
                                 <button
                                   type="button"
                                   onClick={() => openAppDrawer(app)}
-                                  className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                                  className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-2xs"
                                   title="প্রার্থীর ডিজিটাল ভল্ট ও পূর্ণ বিবরণ দেখুন"
                                 >
-                                  <Eye className="w-3 h-3 text-slate-600" />
+                                  <Eye className="w-3 h-3 text-slate-600 shrink-0" />
                                   <span>ভল্ট ড্রয়ার</span>
                                 </button>
 
@@ -3268,7 +3276,7 @@ function AdminContent() {
                                     <button
                                       type="button"
                                       onClick={() => handleApprovePayment(app.id)}
-                                      className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer shadow-xs"
+                                      className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
                                       title="পেমেন্ট অনুমোদন করে প্রসেসিংয়ে পাঠান"
                                     >
                                       অনুমোদন
@@ -3276,7 +3284,7 @@ function AdminContent() {
                                     <button
                                       type="button"
                                       onClick={() => handleRejectPayment(app.id)}
-                                      className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer shadow-2xs"
+                                      className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
                                       title="ভুল বা ভুয়া TrxID হলে বাতিল করুন"
                                     >
                                       বাতিল
@@ -3289,10 +3297,10 @@ function AdminContent() {
                                     <button
                                       type="button"
                                       onClick={() => setQuickCopierApp(app)}
-                                      className="px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                                      className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-2xs"
                                       title="প্রার্থীর তথ্য ও ছবি/স্বাক্ষর ১-ক্লিকে কপি করুন"
                                     >
-                                      <Copy className="w-3 h-3 text-indigo-600" />
+                                      <Copy className="w-3 h-3 text-indigo-600 shrink-0" />
                                       <span>কুইক কপি</span>
                                     </button>
 
@@ -3301,10 +3309,10 @@ function AdminContent() {
                                         href={matchingJob.officialLink}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1"
+                                        className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-[11px] font-bold transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                                         title="অফিসিয়াল চাকরির আবেদন পোর্টাল ওপেন করুন"
                                       >
-                                        <ExternalLink className="w-3 h-3 text-slate-500" />
+                                        <ExternalLink className="w-3 h-3 text-slate-500 shrink-0" />
                                         <span>পোর্টাল</span>
                                       </a>
                                     )}
@@ -3312,10 +3320,10 @@ function AdminContent() {
                                     <button
                                       type="button"
                                       onClick={() => openAppDrawer(app)}
-                                      className="px-2.5 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-[11px] font-bold transition-colors cursor-pointer shadow-2xs flex items-center gap-1"
+                                      className="px-2.5 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-[11px] font-bold transition-colors cursor-pointer shadow-2xs inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                                       title="টেলিটক আইডি ও স্লিপ যুক্ত করে আবেদন সম্পন্ন করুন"
                                     >
-                                      <CheckCircle2 className="w-3 h-3" />
+                                      <CheckCircle2 className="w-3 h-3 shrink-0" />
                                       <span>ফর্ম সাবমিট</span>
                                     </button>
                                   </>
@@ -3328,20 +3336,20 @@ function AdminContent() {
                                         href={app.applicantCopyPdfUrl || app.pdfUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1"
+                                        className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-[11px] font-bold transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                                         title="অফিসিয়াল অ্যাপ্লিক্যান্ট কপি দেখুন ও ডাউনলোড করুন"
                                       >
-                                        <Download className="w-3 h-3 text-emerald-700" />
+                                        <Download className="w-3 h-3 text-emerald-700 shrink-0" />
                                         <span>কপি</span>
                                       </a>
                                     ) : (
                                       <button
                                         type="button"
                                         onClick={() => openAppDrawer(app)}
-                                        className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1"
+                                        className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                                         title="অ্যাপ্লিক্যান্ট কপি PDF আপলোড করুন"
                                       >
-                                        <Upload className="w-3 h-3 text-amber-700" />
+                                        <Upload className="w-3 h-3 text-amber-700 shrink-0" />
                                         <span>আপলোড কপি</span>
                                       </button>
                                     )}
@@ -3350,10 +3358,10 @@ function AdminContent() {
                                     <button
                                       type="button"
                                       onClick={() => setPrintableReceiptApp(app)}
-                                      className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1"
+                                      className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                                       title="অফিসিয়াল মানি রিসিট প্রিন্ট / ভিউ করুন"
                                     >
-                                      <Printer className="w-3 h-3 text-slate-600" />
+                                      <Printer className="w-3 h-3 text-slate-600 shrink-0" />
                                       <span>ভাউচার</span>
                                     </button>
 
@@ -3362,10 +3370,10 @@ function AdminContent() {
                                       href={`https://wa.me/88${app.candidatePhone ? app.candidatePhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${app.candidateName}, চাকরি সেবা থেকে সুখবর! আপনার "${app.jobTitle}" আবেদন সফলভাবে সম্পন্ন হয়েছে। ${app.teleTalkTrackingId ? `আপনার ইউজার আইডি/ট্র্যাকিং নম্বর: ${app.teleTalkTrackingId}। ` : ''}আপনার চাকরি সেবা ড্যাশবোর্ড থেকে অফিসিয়াল অ্যাপ্লিক্যান্ট কপি সংগ্রহ করতে পারবেন। যেকোনো প্রয়োজনে আমাদের সাথে থাকুন। ধন্যবাদ!`)}`}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1"
+                                      className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-[11px] font-bold transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                                       title="প্রার্থীকে হোয়াটসঅ্যাপে ডেলিভারি কনফার্মেশন পাঠান"
                                     >
-                                      <MessageCircle className="w-3 h-3 text-emerald-600" />
+                                      <MessageCircle className="w-3 h-3 text-emerald-600 shrink-0" />
                                       <span>ডেলিভারি SMS</span>
                                     </a>
                                   </>
@@ -3377,10 +3385,10 @@ function AdminContent() {
                                     <button
                                       type="button"
                                       onClick={() => handleRestoreToProcessing(app.id)}
-                                      className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-300 rounded-lg text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1"
+                                      className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-300 rounded-lg text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                                       title="আবেদনটি বাতিল তালিকা থেকে পুনরায় প্রসেসিং কিউতে পাঠান"
                                     >
-                                      <RefreshCw className="w-3 h-3 text-blue-600" />
+                                      <RefreshCw className="w-3 h-3 text-blue-600 shrink-0" />
                                       <span>পুনরায় প্রসেসিং</span>
                                     </button>
 
@@ -3389,10 +3397,10 @@ function AdminContent() {
                                       href={`https://wa.me/88${app.candidatePhone ? app.candidatePhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${app.candidateName}, চাকরি সেবা থেকে আপনার "${app.jobTitle}" আবেদনের বিষয়ে জানানো যাচ্ছে যে, ${app.rejectionReason || app.notes || 'নির্দিষ্ট নিয়মের ব্যত্যয় ঘটার'}-কারণে আবেদনটি সাময়িকভাবে বাতিল করা হয়েছে। সঠিক তথ্য প্রদান করে পুনরায় প্রসেসিং করতে অনুগ্রহ করে রিপ্লাই দিন। ধন্যবাদ।`)}`}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1"
+                                      className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-lg text-[11px] font-bold transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                                       title="প্রার্থীকে হোয়াটসঅ্যাপে বাতিলের কারণ জানান"
                                     >
-                                      <MessageCircle className="w-3 h-3 text-rose-600" />
+                                      <MessageCircle className="w-3 h-3 text-rose-600 shrink-0" />
                                       <span>রিজেকশন SMS</span>
                                     </a>
                                   </>
@@ -5982,6 +5990,13 @@ function AdminContent() {
                 candidates={candidates} 
                 applications={applications} 
               />
+            </div>
+          )}
+
+          {/* TAB 13B: COMMUNICATIONS -> EDITABLE EMAIL TEMPLATES */}
+          {activeTab === 'email-templates' && (
+            <div className="space-y-4">
+              <EmailTemplatesManager />
             </div>
           )}
 
