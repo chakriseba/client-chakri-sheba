@@ -76,6 +76,36 @@ interface NavMenuItem {
   dropdown?: DropdownItem[];
 }
 
+interface SocialLinkItem {
+  platform: string;
+  label?: string;
+  url: string;
+}
+
+const SOCIAL_PLATFORM_OPTIONS: Array<{ value: string; label: string; placeholder: string }> = [
+  { value: 'facebook', label: 'Facebook (ফেসবুক)', placeholder: 'https://facebook.com/yourpage' },
+  { value: 'youtube', label: 'YouTube (ইউটিউব)', placeholder: 'https://youtube.com/@yourchannel' },
+  { value: 'telegram', label: 'Telegram (টেলিগ্রাম)', placeholder: 'https://t.me/yourchannel' },
+  { value: 'linkedin', label: 'LinkedIn (লিংকডইন)', placeholder: 'https://linkedin.com/company/yourorg' },
+  { value: 'instagram', label: 'Instagram (ইনস্টাগ্রাম)', placeholder: 'https://instagram.com/yourhandle' },
+  { value: 'twitter', label: 'X / Twitter', placeholder: 'https://x.com/yourhandle' },
+  { value: 'whatsapp', label: 'WhatsApp (হোয়াটসঅ্যাপ)', placeholder: 'https://wa.me/8801XXXXXXXXX' },
+  { value: 'tiktok', label: 'TikTok (টিকটক)', placeholder: 'https://tiktok.com/@yourhandle' },
+  { value: 'custom', label: 'Custom / অন্যান্য', placeholder: 'https://example.com' },
+];
+
+const DEFAULT_ROBOTS_TXT = `User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /dashboard/
+Disallow: /api/
+
+Sitemap: https://job-portal.moshiur.pro/sitemap.xml`;
+
+const isFakeSocialUrl = (url: string) => /chakrisheba/i.test(url);
+const isFakeGa4Id = (id: string) => id.trim().toUpperCase() === 'G-CSBD2026LIVE';
+const isFakeGscToken = (token: string) => token.includes('cs_live_bd_2026_verify_meta');
+
 interface RevisionItem {
   id: string;
   version: string;
@@ -251,12 +281,21 @@ export default function WebsiteCmsSeoManagement({
   const [pageCreateError, setPageCreateError] = useState<string | null>(null);
 
   // 2. SEO Meta State
+  const rawSeoDefaultsRef = React.useRef<Record<string, any>>({});
   const [siteTitle, setSiteTitle] = useState('চাকরি সেবা | সরকারি ও ব্যাংক চাকরির সার্কুলার ও অনলাইন আবেদন');
   const [siteDescription, setSiteDescription] = useState('বাংলাদেশ সরকারি, ব্যাংক ও স্বায়ত্তশাসিত প্রতিষ্ঠানের সকল চাকরির সার্কুলার, নির্ভুল টেলিটক অনলাইন আবেদন এবং পরীক্ষার প্রবেশপত্র ট্র্যাকিং সেবা।');
   const [keywords, setKeywords] = useState('চাকরির খবর, সরকারি চাকরি সার্কুলার ২০২৬, বিসিএস, ব্যাংক জব, টেলিটক আবেদন, chakri sheba bd');
   const [ogImageUrl, setOgImageUrl] = useState('https://job-portal.moshiur.pro/og-image.png');
-  const [gscVerification, setGscVerification] = useState('google-site-verification=cs_live_bd_2026_verify_meta');
-  const [ga4Id, setGa4Id] = useState('G-CSBD2026LIVE');
+  const [gscVerification, setGscVerification] = useState('');
+  const [ga4Id, setGa4Id] = useState('');
+  const [gtmId, setGtmId] = useState('');
+  const [clarityId, setClarityId] = useState('');
+  const [indexNowKey, setIndexNowKey] = useState('');
+  const [robotsTxtContent, setRobotsTxtContent] = useState('');
+  const [llmsTxtContent, setLlmsTxtContent] = useState('');
+  const [googleIndexUrl, setGoogleIndexUrl] = useState('https://job-portal.moshiur.pro/');
+  const [isSubmittingGoogleIndex, setIsSubmittingGoogleIndex] = useState(false);
+  const [googleIndexStatus, setGoogleIndexStatus] = useState<{ type: 'success' | 'warning' | 'error'; message: string } | null>(null);
   const [enableJsonLd, setEnableJsonLd] = useState(true);
   const [seoSavedToast, setSeoSavedToast] = useState<string | null>(null);
 
@@ -275,9 +314,10 @@ export default function WebsiteCmsSeoManagement({
   const [loginButtonText, setLoginButtonText] = useState('লগইন / রেজিস্ট্রেশন');
   const [officeAddress, setOfficeAddress] = useState('ধানমন্ডি ৩২, ঢাকা-১২০৯, বাংলাদেশ');
   const [footerAboutText, setFooterAboutText] = useState('বাংলাদেশের চাকরিপ্রার্থীদের বিশ্বস্ত ডিজিটাল প্ল্যাটফর্ম। ঘরে বসেই সকল সরকারি, ব্যাংক ও শীর্ষ বেসরকারি চাকরির শতভাগ যাচাইকৃত বিজ্ঞপ্তি ও সঠিক নিয়মে অনলাইন আবেদন সহায়তা।');
-  const [facebookUrl, setFacebookUrl] = useState('https://facebook.com/chakrisheba.bd');
-  const [telegramUrl, setTelegramUrl] = useState('https://t.me/chakrisheba');
-  const [youtubeUrl, setYoutubeUrl] = useState('https://youtube.com/@chakrisheba');
+  const [facebookUrl, setFacebookUrl] = useState('');
+  const [telegramUrl, setTelegramUrl] = useState('');
+  const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [headerMenuItems, setHeaderMenuItems] = useState<NavMenuItem[]>(DEFAULT_HEADER_ITEMS);
   const [footerColumns, setFooterColumns] = useState<any[]>(DEFAULT_FOOTER_COLS);
@@ -355,9 +395,29 @@ export default function WebsiteCmsSeoManagement({
             if (s.general.footerAboutText) setFooterAboutText(s.general.footerAboutText);
             if (s.general.footerDisclaimer) setFooterDisclaimer(s.general.footerDisclaimer);
             if (s.general.copyrightText) setCopyrightText(s.general.copyrightText);
-            if (s.general.facebookUrl) setFacebookUrl(s.general.facebookUrl);
-            if (s.general.telegramUrl) setTelegramUrl(s.general.telegramUrl);
-            if (s.general.youtubeUrl) setYoutubeUrl(s.general.youtubeUrl);
+            const loadedFb = typeof s.general.facebookUrl === 'string' && !isFakeSocialUrl(s.general.facebookUrl) ? s.general.facebookUrl.trim() : '';
+            const loadedTg = typeof s.general.telegramUrl === 'string' && !isFakeSocialUrl(s.general.telegramUrl) ? s.general.telegramUrl.trim() : '';
+            const loadedYt = typeof s.general.youtubeUrl === 'string' && !isFakeSocialUrl(s.general.youtubeUrl) ? s.general.youtubeUrl.trim() : '';
+            setFacebookUrl(loadedFb);
+            setTelegramUrl(loadedTg);
+            setYoutubeUrl(loadedYt);
+
+            if (Array.isArray(s.general.socialLinks)) {
+              const cleanedLinks: SocialLinkItem[] = s.general.socialLinks
+                .filter((item: any) => item && typeof item.url === 'string' && item.url.trim() && !isFakeSocialUrl(item.url))
+                .map((item: any) => ({
+                  platform: String(item.platform || 'custom').trim().toLowerCase(),
+                  label: typeof item.label === 'string' ? item.label : '',
+                  url: item.url.trim(),
+                }));
+              setSocialLinks(cleanedLinks);
+            } else {
+              const seeded: SocialLinkItem[] = [];
+              if (loadedFb) seeded.push({ platform: 'facebook', label: 'Facebook', url: loadedFb });
+              if (loadedTg) seeded.push({ platform: 'telegram', label: 'Telegram', url: loadedTg });
+              if (loadedYt) seeded.push({ platform: 'youtube', label: 'YouTube', url: loadedYt });
+              setSocialLinks(seeded);
+            }
             if (s.general.headerMenuItems && Array.isArray(s.general.headerMenuItems)) {
               setHeaderMenuItems(s.general.headerMenuItems);
             }
@@ -366,7 +426,8 @@ export default function WebsiteCmsSeoManagement({
             }
           }
           const seoSrc = s.seo || s.seoDefaults;
-          if (seoSrc) {
+          if (seoSrc && typeof seoSrc === 'object') {
+            rawSeoDefaultsRef.current = { ...seoSrc };
             if (seoSrc.defaultTitle) setSiteTitle(seoSrc.defaultTitle);
             if (seoSrc.defaultDescription) setSiteDescription(seoSrc.defaultDescription);
             if (Array.isArray(seoSrc.defaultKeywords)) {
@@ -374,7 +435,18 @@ export default function WebsiteCmsSeoManagement({
               if (cleanKeywords.length > 0) setKeywords(cleanKeywords.join(', '));
             }
             if (seoSrc.defaultOgImage) setOgImageUrl(seoSrc.defaultOgImage);
-            if (seoSrc.googleSiteVerification) setGscVerification(seoSrc.googleSiteVerification);
+            if (typeof seoSrc.googleSiteVerification === 'string' && !isFakeGscToken(seoSrc.googleSiteVerification)) {
+              setGscVerification(seoSrc.googleSiteVerification);
+            } else {
+              setGscVerification('');
+            }
+            const loadedGa4 = String(seoSrc.ga4Id || seoSrc.googleAnalyticsId || '').trim();
+            setGa4Id(loadedGa4 && !isFakeGa4Id(loadedGa4) ? loadedGa4 : '');
+            setGtmId(typeof seoSrc.gtmId === 'string' ? seoSrc.gtmId.trim() : '');
+            setClarityId(typeof seoSrc.clarityId === 'string' ? seoSrc.clarityId.trim() : '');
+            setIndexNowKey(typeof seoSrc.indexNowKey === 'string' ? seoSrc.indexNowKey.trim() : '');
+            setRobotsTxtContent(typeof seoSrc.robotsTxtContent === 'string' ? seoSrc.robotsTxtContent : '');
+            setLlmsTxtContent(typeof seoSrc.llmsTxtContent === 'string' ? seoSrc.llmsTxtContent : '');
           }
         }
       })
@@ -419,6 +491,39 @@ export default function WebsiteCmsSeoManagement({
     setSeoSavedToast(null);
 
     try {
+      const cleanedSocialLinks: SocialLinkItem[] = socialLinks
+        .map((item) => ({
+          platform: String(item.platform || 'custom').trim().toLowerCase(),
+          ...(item.label?.trim() ? { label: item.label.trim() } : {}),
+          url: String(item.url || '').trim(),
+        }))
+        .filter((item) => item.url && /^https?:\/\//i.test(item.url) && !isFakeSocialUrl(item.url));
+
+      const syncedFacebook = cleanedSocialLinks.find((l) => l.platform === 'facebook')?.url || '';
+      const syncedTelegram = cleanedSocialLinks.find((l) => l.platform === 'telegram')?.url || '';
+      const syncedYoutube = cleanedSocialLinks.find((l) => l.platform === 'youtube')?.url || '';
+
+      const cleanGa4 = ga4Id.trim();
+      const safeGa4 = cleanGa4 && !isFakeGa4Id(cleanGa4) ? cleanGa4 : '';
+      const cleanGsc = gscVerification.trim();
+      const safeGsc = cleanGsc && !isFakeGscToken(cleanGsc) ? cleanGsc : '';
+
+      const seoPayload = {
+        ...rawSeoDefaultsRef.current,
+        defaultTitle: siteTitle,
+        defaultDescription: siteDescription,
+        defaultKeywords: keywords.split(',').map(s => s.trim()).filter(Boolean),
+        defaultOgImage: ogImageUrl,
+        googleSiteVerification: safeGsc,
+        ga4Id: safeGa4,
+        googleAnalyticsId: safeGa4,
+        gtmId: gtmId.trim(),
+        clarityId: clarityId.trim(),
+        indexNowKey: indexNowKey.trim(),
+        robotsTxtContent,
+        llmsTxtContent,
+      };
+
       const payload = {
         general: {
           siteName,
@@ -440,17 +545,12 @@ export default function WebsiteCmsSeoManagement({
           footerAboutText,
           footerDisclaimer,
           copyrightText,
-          facebookUrl,
-          telegramUrl,
-          youtubeUrl
+          facebookUrl: syncedFacebook,
+          telegramUrl: syncedTelegram,
+          youtubeUrl: syncedYoutube,
+          socialLinks: cleanedSocialLinks,
         },
-        seo: {
-          defaultTitle: siteTitle,
-          defaultDescription: siteDescription,
-          defaultKeywords: keywords.split(',').map(s => s.trim()).filter(Boolean),
-          defaultOgImage: ogImageUrl,
-          googleSiteVerification: gscVerification
-        }
+        seo: seoPayload,
       };
 
       const res = await fetch('/api/admin/settings', {
@@ -462,10 +562,18 @@ export default function WebsiteCmsSeoManagement({
 
       const data = await res.json();
       if (res.ok && data.success) {
+        rawSeoDefaultsRef.current = seoPayload;
+        setFacebookUrl(syncedFacebook);
+        setTelegramUrl(syncedTelegram);
+        setYoutubeUrl(syncedYoutube);
+        setSocialLinks(cleanedSocialLinks);
         fetch('/api/revalidate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'settings', paths: ['/', '/jobs', '/latest-jobs', '/todays-jobs', '/rss.xml', '/sitemap.xml'] }),
+          body: JSON.stringify({
+            type: 'settings',
+            paths: ['/', '/jobs', '/latest-jobs', '/todays-jobs', '/rss.xml', '/sitemap.xml', '/robots.txt', '/llms.txt', '/indexnow.txt'],
+          }),
         }).catch(() => {});
         setSeoSavedToast(
           currentSubTab === 'seo-meta'
@@ -511,6 +619,50 @@ export default function WebsiteCmsSeoManagement({
       showAlert('IndexNow পিং পাঠাতে সমস্যা হয়েছে');
     } finally {
       setIsPingingIndexNow(false);
+    }
+  };
+
+  const handleSubmitGoogleIndex = async () => {
+    const trimmedUrl = googleIndexUrl.trim();
+    if (!trimmedUrl) {
+      setGoogleIndexStatus({ type: 'error', message: 'অনুগ্রহ করে ইনডেক্স করার জন্য একটি সঠিক URL লিখুন।' });
+      return;
+    }
+    setIsSubmittingGoogleIndex(true);
+    setGoogleIndexStatus(null);
+    try {
+      const res = await fetch('/api/admin/seo/google-index', {
+        method: 'POST',
+        headers: getAdminHeaders(),
+        credentials: 'include',
+        body: JSON.stringify({ url: trimmedUrl, type: 'URL_UPDATED' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setGoogleIndexStatus({
+          type: 'success',
+          message: data.message || 'URL সফলভাবে Google Instant Indexing-এ পাঠানো হয়েছে!',
+        });
+      } else if (data.configured === false) {
+        setGoogleIndexStatus({
+          type: 'warning',
+          message:
+            data.message ||
+            'Google Indexing API কনফিগার করা নেই। সার্ভারের .env ফাইলে GOOGLE_INDEXING_CLIENT_EMAIL এবং GOOGLE_INDEXING_PRIVATE_KEY যুক্ত করুন।',
+        });
+      } else {
+        setGoogleIndexStatus({
+          type: 'error',
+          message: data.message || data.error || 'Google Indexing API-তে পাঠানো ব্যর্থ হয়েছে।',
+        });
+      }
+    } catch {
+      setGoogleIndexStatus({
+        type: 'error',
+        message: 'নেটওয়ার্ক ত্রুটির কারণে Google Indexing API-তে রিকোয়েস্ট পাঠানো যায়নি।',
+      });
+    } finally {
+      setIsSubmittingGoogleIndex(false);
     }
   };
 
@@ -1471,39 +1623,104 @@ export default function WebsiteCmsSeoManagement({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">ফেসবুক পেজ লিংক</label>
-                    <input
-                      type="text"
-                      value={facebookUrl}
-                      onChange={(e) => setFacebookUrl(e.target.value)}
-                      placeholder="https://facebook.com/..."
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-800"
-                    />
+                {/* Dynamic Social Media Links Editor */}
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Share2 className="w-4 h-4 text-emerald-700" />
+                      <div>
+                        <h4 className="font-bold text-xs text-slate-900">ডায়নামিক সোশ্যাল মিডিয়া লিংকসমূহ</h4>
+                        <p className="text-[10px] text-slate-500">ফুটার ও Google Organization Schema (sameAs)-এ স্বয়ংক্রিয়ভাবে প্রদর্শিত হবে</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSocialLinks((prev) => [
+                          ...prev,
+                          { platform: 'facebook', label: '', url: '' },
+                        ])
+                      }
+                      className="text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg flex items-center gap-1 w-fit cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>সোশ্যাল লিংক যোগ</span>
+                    </button>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">টেলিগ্রাম চ্যানেল লিংক</label>
-                    <input
-                      type="text"
-                      value={telegramUrl}
-                      onChange={(e) => setTelegramUrl(e.target.value)}
-                      placeholder="https://t.me/..."
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-800"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">ইউটিউব চ্যানেল লিংক</label>
-                    <input
-                      type="text"
-                      value={youtubeUrl}
-                      onChange={(e) => setYoutubeUrl(e.target.value)}
-                      placeholder="https://youtube.com/@..."
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-800"
-                    />
-                  </div>
+                  {socialLinks.length === 0 ? (
+                    <div className="p-3 bg-slate-50 border border-dashed border-slate-300 rounded-xl text-[11px] text-slate-500 text-center">
+                      এখনো কোনো সোশ্যাল মিডিয়া লিংক যুক্ত করা হয়নি। উপরে “সোশ্যাল লিংক যোগ” বাটনে ক্লিক করে Facebook, YouTube, Telegram, LinkedIn ইত্যাদি যুক্ত করুন।
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {socialLinks.map((item, idx) => {
+                        const platformMeta =
+                          SOCIAL_PLATFORM_OPTIONS.find((p) => p.value === item.platform) ||
+                          SOCIAL_PLATFORM_OPTIONS[SOCIAL_PLATFORM_OPTIONS.length - 1];
+                        return (
+                          <div
+                            key={`${item.platform}-${idx}`}
+                            className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                          >
+                            <div className="sm:col-span-3">
+                              <select
+                                value={item.platform}
+                                onChange={(e) => {
+                                  const next = [...socialLinks];
+                                  next[idx] = { ...next[idx], platform: e.target.value };
+                                  setSocialLinks(next);
+                                }}
+                                className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800"
+                              >
+                                {SOCIAL_PLATFORM_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="sm:col-span-3">
+                              <input
+                                type="text"
+                                value={item.label || ''}
+                                onChange={(e) => {
+                                  const next = [...socialLinks];
+                                  next[idx] = { ...next[idx], label: e.target.value };
+                                  setSocialLinks(next);
+                                }}
+                                placeholder="লেবেল (ঐচ্ছিক)"
+                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800"
+                              />
+                            </div>
+                            <div className="sm:col-span-5">
+                              <input
+                                type="url"
+                                value={item.url}
+                                onChange={(e) => {
+                                  const next = [...socialLinks];
+                                  next[idx] = { ...next[idx], url: e.target.value };
+                                  setSocialLinks(next);
+                                }}
+                                placeholder={platformMeta.placeholder}
+                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-800"
+                              />
+                            </div>
+                            <div className="sm:col-span-1 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => setSocialLinks((prev) => prev.filter((_, i) => i !== idx))}
+                                className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                                title="লিংক মুছুন"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Footer Disclaimer & Copyright Text */}
@@ -1860,6 +2077,195 @@ export default function WebsiteCmsSeoManagement({
                   onChange={(e) => setOgImageUrl(e.target.value)}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
+              </div>
+
+              {/* Tracking & Verification IDs */}
+              <div className="pt-4 border-t border-slate-100 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-emerald-700" />
+                  <h4 className="font-black text-xs text-slate-900">ট্র্যাকিং ও ভেরিফিকেশন (GA4, GTM, Clarity, GSC, IndexNow)</h4>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Google Analytics 4 (GA4) ID</label>
+                    <input
+                      type="text"
+                      value={ga4Id}
+                      onChange={(e) => setGa4Id(e.target.value)}
+                      placeholder="G-XXXXXXXXXX"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Google Tag Manager (GTM) ID</label>
+                    <input
+                      type="text"
+                      value={gtmId}
+                      onChange={(e) => setGtmId(e.target.value)}
+                      placeholder="GTM-XXXXXXX"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Microsoft Clarity Project ID</label>
+                    <input
+                      type="text"
+                      value={clarityId}
+                      onChange={(e) => setClarityId(e.target.value)}
+                      placeholder="e.g. abc123def4"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-bold text-slate-700">IndexNow Key</label>
+                      <a
+                        href="/indexnow.txt"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] font-bold text-sky-700 hover:underline flex items-center gap-0.5"
+                      >
+                        <span>/indexnow.txt</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    </div>
+                    <input
+                      type="text"
+                      value={indexNowKey}
+                      onChange={(e) => setIndexNowKey(e.target.value)}
+                      placeholder="chakrisheba-indexnow-2026"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Google Search Console Verification টোকেন</label>
+                  <input
+                    type="text"
+                    value={gscVerification}
+                    onChange={(e) => setGscVerification(e.target.value)}
+                    placeholder="google-site-verification=..."
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-1">শুধু কনটেন্ট টোকেন অথবা সম্পূর্ণ google-site-verification=... উভয়ই কাজ করবে।</p>
+                </div>
+              </div>
+
+              {/* robots.txt & llms.txt Editor */}
+              <div className="pt-4 border-t border-slate-100 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Code2 className="w-4 h-4 text-emerald-700" />
+                  <h4 className="font-black text-xs text-slate-900">robots.txt ও llms.txt ডায়নামিক এডিটর</h4>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-700">robots.txt কনটেন্ট</label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setRobotsTxtContent(DEFAULT_ROBOTS_TXT)}
+                        className="text-[10px] font-bold text-slate-600 hover:text-emerald-700 bg-slate-100 px-2 py-0.5 rounded cursor-pointer"
+                      >
+                        ডিফল্ট বসান
+                      </button>
+                      <a
+                        href="/robots.txt"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] font-bold text-sky-700 hover:underline flex items-center gap-0.5"
+                      >
+                        <span>/robots.txt</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    </div>
+                  </div>
+                  <textarea
+                    rows={5}
+                    value={robotsTxtContent}
+                    onChange={(e) => setRobotsTxtContent(e.target.value)}
+                    placeholder={DEFAULT_ROBOTS_TXT}
+                    className="w-full px-3 py-2 bg-slate-900 text-emerald-300 border border-slate-700 rounded-xl text-[11px] font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500 leading-relaxed"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-1">খালি রাখলে ডিফল্ট নিরাপদ নিয়ম (/admin/, /dashboard/, /api/ ব্লক সহ) কার্যকর থাকবে।</p>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-700">llms.txt কনটেন্ট (AI ক্রলার সারাংশ)</label>
+                    <a
+                      href="/llms.txt"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[10px] font-bold text-sky-700 hover:underline flex items-center gap-0.5"
+                    >
+                      <span>/llms.txt</span>
+                      <ExternalLink className="w-2.5 h-2.5" />
+                    </a>
+                  </div>
+                  <textarea
+                    rows={5}
+                    value={llmsTxtContent}
+                    onChange={(e) => setLlmsTxtContent(e.target.value)}
+                    placeholder="# চাকরি সেবা (Chakri Sheba)&#10;&#10;> খালি রাখলে সর্বশেষ ১৫টি চাকরিসহ স্বয়ংক্রিয় Markdown llms.txt তৈরি হবে।"
+                    className="w-full px-3 py-2 bg-slate-900 text-sky-200 border border-slate-700 rounded-xl text-[11px] font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500 leading-relaxed"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-1">খালি রাখলে সাইটের গুরুত্বপূর্ণ লিংক ও সর্বশেষ ১৫টি পাবলিক চাকরি দিয়ে স্বয়ংক্রিয়ভাবে llms.txt তৈরি হবে।</p>
+                </div>
+              </div>
+
+              {/* Google Instant Indexing API */}
+              <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-emerald-700" />
+                  <div>
+                    <h4 className="font-black text-xs text-slate-900">Google Instant Indexing API</h4>
+                    <p className="text-[10px] text-slate-500">নতুন বা আপডেট হওয়া পেজ সরাসরি গুগল ইনডেক্সে রিকোয়েস্ট পাঠান (URL_UPDATED)</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={googleIndexUrl}
+                    onChange={(e) => setGoogleIndexUrl(e.target.value)}
+                    placeholder="https://job-portal.moshiur.pro/jobs/..."
+                    className="flex-1 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSubmitGoogleIndex}
+                    disabled={isSubmittingGoogleIndex}
+                    className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <Globe className={`w-3.5 h-3.5 ${isSubmittingGoogleIndex ? 'animate-spin' : ''}`} />
+                    <span>{isSubmittingGoogleIndex ? 'পাঠানো হচ্ছে...' : 'গুগল ইনডেক্সে পাঠান'}</span>
+                  </button>
+                </div>
+
+                {googleIndexStatus && (
+                  <div
+                    className={`p-3 rounded-xl text-xs font-bold flex items-start gap-2 border ${
+                      googleIndexStatus.type === 'success'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : googleIndexStatus.type === 'warning'
+                        ? 'bg-amber-50 border-amber-200 text-amber-900'
+                        : 'bg-rose-50 border-rose-200 text-rose-800'
+                    }`}
+                  >
+                    {googleIndexStatus.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    )}
+                    <span className="leading-relaxed">{googleIndexStatus.message}</span>
+                  </div>
+                )}
               </div>
 
               <div className="pt-3 flex flex-wrap justify-end gap-2">
