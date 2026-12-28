@@ -5,6 +5,7 @@ import { Mail, CheckCircle2, AlertCircle, RotateCcw, ArrowRight, X, ShieldCheck 
 import { authService } from '@/services/auth.service';
 import { extractErrorMessage } from '@/lib/api-error';
 import { storage } from '@/lib/store';
+import { toEnDigits } from '@/lib/utils';
 
 interface EmailVerifyModalProps {
   isOpen: boolean;
@@ -31,6 +32,15 @@ export default function EmailVerifyModal({
   useEffect(() => {
     setDevOtp(initialDevOtp || '');
   }, [initialDevOtp]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setOtp('');
+      setError('');
+      setMessage('');
+      setCountdown(60);
+    }
+  }, [isOpen, email]);
 
   useEffect(() => {
     if (!isOpen || countdown <= 0) return;
@@ -107,6 +117,7 @@ export default function EmailVerifyModal({
     <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white max-w-sm w-full rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-200 relative">
         <button
+          type="button"
           onClick={onClose}
           className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100"
         >
@@ -152,7 +163,7 @@ export default function EmailVerifyModal({
               maxLength={6}
               required
               value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+              onChange={(e) => setOtp(toEnDigits(e.target.value).replace(/\D/g, ''))}
               placeholder="••••••"
               className="w-full px-4 py-3 rounded-xl border border-slate-300 text-center text-lg font-black font-mono tracking-[0.4em] text-slate-900 focus:ring-2 focus:ring-emerald-600 focus:outline-none"
             />
