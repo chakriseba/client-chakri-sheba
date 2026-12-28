@@ -21,7 +21,7 @@ import {
   GraduationCap
 } from 'lucide-react';
 
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { toBanglaNumber } from '@/lib/utils';
 
 interface QueueItem {
@@ -48,6 +48,7 @@ export default function CertificateVerificationQueue() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeModalItem, setActiveModalItem] = useState<QueueItem | null>(null);
   const [decisionRemarks, setDecisionRemarks] = useState<string>('');
   const [decisionStatus, setDecisionStatus] = useState<'VERIFIED' | 'REJECTED' | 'NEEDS_CORRECTION'>('VERIFIED');
@@ -56,16 +57,18 @@ export default function CertificateVerificationQueue() {
   const fetchQueue = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/admin/certificates/queue?status=${statusFilter}`, {
-        headers: getAdminHeaders(),
-        credentials: 'include',
-      });
+      setLoadError(null);
+      const res = await fetchAdmin(`/api/admin/certificates/queue?status=${statusFilter}`);
       if (res.ok) {
         const data = await res.json();
         if (data.queue) setQueue(data.queue);
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setLoadError(errData.message || errData.error || `ভেরিফিকেশন কিউ লোড করা যায়নি (${res.status})`);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to fetch certificate verification queue:', err);
+      setLoadError(err?.message || 'ভেরিফিকেশন কিউ লোড করতে নেটওয়ার্ক সমস্যা হয়েছে।');
     } finally {
       setLoading(false);
     }
@@ -96,10 +99,8 @@ export default function CertificateVerificationQueue() {
     if (!activeModalItem) return;
     try {
       setSubmitting(true);
-      const res = await fetch('/api/admin/certificates/verify', {
+      const res = await fetchAdmin('/api/admin/certificates/verify', {
         method: 'POST',
-        headers: { ...getAdminHeaders(), 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({
           candidateId: activeModalItem.candidateId,
           recordId: activeModalItem.recordId,
@@ -115,11 +116,12 @@ export default function CertificateVerificationQueue() {
         setActiveModalItem(null);
         fetchQueue();
       } else {
-        const errData = await res.json();
+        const errData = await res.json().catch(() => ({}));
         showAlert(errData.message || errData.error || 'ভেরিফিকেশন সম্পন্ন করা যায়নি।');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to apply verification decision:', err);
+      showAlert(err?.message || 'নেটওয়ার্ক সমস্যার কারণে ভেরিফিকেশন সিদ্ধান্ত সংরক্ষণ করা যায়নি।');
     } finally {
       setSubmitting(false);
     }
@@ -200,6 +202,18 @@ export default function CertificateVerificationQueue() {
           ))}
         </div>
 
+        {loadError && (
+          <div className="mt-4 p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{loadError}</span>
+            </div>
+            <button type="button" onClick={fetchQueue} className="font-bold underline cursor-pointer">
+              আবার চেষ্টা করুন
+            </button>
+          </div>
+        )}
+
         {actionSuccessMsg && (
           <div className="mt-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center gap-2 animate-fadeIn">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -239,8 +253,8 @@ export default function CertificateVerificationQueue() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredQueue.map((item, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50/50">
+                {filteredQueue.map((item) => (
+                  <tr key={`${item.candidateId}_${item.recordType}_${item.recordId}`} className="hover:bg-slate-50/50">
                     <td className="py-3.5 pr-3">
                       <div className="font-bold text-slate-900">{item.candidateName}</div>
                       <div className="text-[11px] text-slate-500 font-mono">{item.candidatePhone}</div>
