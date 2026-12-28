@@ -24,9 +24,18 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://job-portal.moshiur.pro').replace(/\/+$/, '');
+
 export const metadata: Metadata = {
   title: 'আমাদের সম্পর্কে (About Us) | চাকরি সেবা বাংলাদেশ',
   description: 'চাকরি সেবা প্ল্যাটফর্মের লক্ষ্য, উদ্দেশ্য, ৫টি মূল ভিত্তি এবং পেশাদার টিম পরিচিতি।',
+  alternates: { canonical: `${SITE_URL}/about-us` },
+  openGraph: {
+    title: 'আমাদের সম্পর্কে (About Us) | চাকরি সেবা বাংলাদেশ',
+    description: 'চাকরি সেবা প্ল্যাটফর্মের লক্ষ্য, উদ্দেশ্য, ৫টি মূল ভিত্তি এবং পেশাদার টিম পরিচিতি।',
+    url: `${SITE_URL}/about-us`,
+    type: 'website',
+  },
 };
 
 
@@ -104,7 +113,7 @@ export default async function AboutUsPage() {
     <div className="min-h-screen bg-slate-50 text-slate-800 pb-16">
       
       {/* 1. Breadcrumbs */}
-      <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
           <Link href="/" className="hover:text-emerald-700 transition-colors">হোম</Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
@@ -112,7 +121,7 @@ export default async function AboutUsPage() {
         </div>
       </div>
 
-      <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
         
         {/* 2. Hero Section */}
         <div className="bg-emerald-900 text-white rounded-3xl p-8 sm:p-14 shadow-lg relative overflow-hidden">
