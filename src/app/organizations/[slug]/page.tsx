@@ -48,7 +48,11 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://job-portal.moshiu
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const decoded = decodeURIComponent(slug).trim();
+  let decoded = slug || '';
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {}
+  decoded = decoded.trim();
   const normSlug = normalizeStr(decoded);
   const [directOrg, allOrganizations] = await Promise.all([
     serverApi.getOrganizationBySlug(decoded),
@@ -109,7 +113,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function OrganizationDetailPage({ params }: PageProps) {
   const { slug } = await params;
-  const decodedSlug = decodeURIComponent(slug).trim();
+  let decodedSlug = slug || '';
+  try {
+    decodedSlug = decodeURIComponent(decodedSlug);
+  } catch {}
+  decodedSlug = decodedSlug.trim();
   const normSlug = normalizeStr(decodedSlug);
 
   const [directOrg, allJobs, allOrganizations] = await Promise.all([
@@ -286,7 +294,9 @@ export default async function OrganizationDetailPage({ params }: PageProps) {
           <div className="bg-slate-50 px-3.5 py-3 rounded-xl border border-slate-200/80">
             <span className="text-[11px] font-medium text-slate-500 block">নিয়োগ পদ্ধতি</span>
             <span className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 block">
-              অনলাইন / টেলিটক
+              {/private|বেসরকারি|corporate|কর্পোরেট|ngo|এনজিও|it/i.test(String(orgType))
+                ? 'অনলাইন / ইমেইল আবেদন'
+                : 'অনলাইন / টেলিটক'}
             </span>
           </div>
         </div>
@@ -310,8 +320,12 @@ export default async function OrganizationDetailPage({ params }: PageProps) {
             {matchingJobs.map((job) => {
               const hasPositions = job.positions && job.positions.length > 0;
               const positionsCount = hasPositions ? job.positions!.length : 1;
-              const govtFee = job.govtFee ?? 200;
-              const totalFee = govtFee + (job.serviceFee ?? 80);
+              const govtFee = job.govtFee ?? 0;
+              const totalFee = govtFee + (job.serviceFee ?? 50);
+              const isJobExpired =
+                (job as any).status === 'EXPIRED' ||
+                (job as any).status === 'CLOSED' ||
+                (typeof job.daysRemaining === 'number' && job.daysRemaining <= 0);
 
               return (
                 <div 
@@ -335,7 +349,11 @@ export default async function OrganizationDetailPage({ params }: PageProps) {
                       </div>
 
                       <div className="bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-0.5 rounded-md text-xs font-semibold shrink-0">
-                        বাকি {toBn(job.daysRemaining ?? 15)} দিন
+                        {isJobExpired
+                          ? 'আবেদনের সময় শেষ'
+                          : typeof job.daysRemaining === 'number'
+                            ? `বাকি ${toBn(job.daysRemaining)} দিন`
+                            : 'চলমান'}
                       </div>
                     </div>
 
@@ -418,6 +436,7 @@ export default async function OrganizationDetailPage({ params }: PageProps) {
       </div>
 
       {/* 4. Previous Recruitment History Archive Feed */}
+      {pastRecruitmentHistory.length > 0 && (
       <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-6 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
           <div>
@@ -471,6 +490,7 @@ export default async function OrganizationDetailPage({ params }: PageProps) {
           ))}
         </div>
       </div>
+      )}
 
     </div>
   );
