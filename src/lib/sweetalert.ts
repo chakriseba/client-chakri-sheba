@@ -112,6 +112,8 @@ export const showPrompt = async (
 // Global interceptor to replace window.alert everywhere in the frontend seamlessly
 export function initSweetAlert() {
   if (typeof window === 'undefined') return;
+  if ((window as any).__chakriSweetAlertInitialized) return;
+  (window as any).__chakriSweetAlertInitialized = true;
 
   const originalAlert = window.alert;
 
