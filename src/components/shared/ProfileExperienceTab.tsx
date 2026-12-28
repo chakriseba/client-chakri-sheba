@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Plus, Trash2, X, Pencil, Check } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import ProfileLanguagesSection from '@/components/shared/ProfileLanguagesSection';
@@ -51,6 +51,60 @@ export default function ProfileExperienceTab({
   syncProfileToServer,
 }: ProfileExperienceTabProps) {
   const [showAddExpForm, setShowAddExpForm] = useState(false);
+  const [editingExpId, setEditingExpId] = useState<string | null>(null);
+  const [editExpDraft, setEditExpDraft] = useState<{
+    designation: string;
+    organization: string;
+    startDate: string;
+    endDate: string;
+    isCurrent: boolean;
+    responsibilities: string;
+  }>({
+    designation: '',
+    organization: '',
+    startDate: '',
+    endDate: '',
+    isCurrent: false,
+    responsibilities: '',
+  });
+  const [isUpdatingExp, setIsUpdatingExp] = useState(false);
+
+  const startEditExp = (exp: any) => {
+    setEditingExpId(exp.id);
+    setEditExpDraft({
+      designation: exp.designation || '',
+      organization: exp.organization || '',
+      startDate: exp.startDate || '',
+      endDate: exp.endDate || '',
+      isCurrent: Boolean(exp.isCurrent),
+      responsibilities: exp.responsibilities || '',
+    });
+  };
+
+  const handleSaveEditExp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingExpId || !editExpDraft.designation.trim() || !editExpDraft.organization.trim()) return;
+    setIsUpdatingExp(true);
+    try {
+      const updatedList = (profile.experiences || []).map((item: any) =>
+        item.id === editingExpId
+          ? {
+              ...item,
+              designation: editExpDraft.designation.trim(),
+              organization: editExpDraft.organization.trim(),
+              startDate: editExpDraft.startDate,
+              endDate: editExpDraft.isCurrent ? '' : editExpDraft.endDate,
+              isCurrent: editExpDraft.isCurrent,
+              responsibilities: editExpDraft.responsibilities.trim(),
+            }
+          : item,
+      );
+      const ok = await syncProfileToServer({ ...profile, experiences: updatedList });
+      if (ok) setEditingExpId(null);
+    } finally {
+      setIsUpdatingExp(false);
+    }
+  };
 
   return (
     <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
@@ -177,28 +231,108 @@ export default function ProfileExperienceTab({
         ) : (
           <div className="space-y-3">
             {(profile.experiences || []).map((exp: any) => (
-              <div key={exp.id} className="p-4 bg-white rounded-2xl border border-slate-200 shadow-2xs flex items-start justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="font-bold text-sm text-slate-900">{exp.designation}</div>
-                  <div className="text-xs font-semibold text-slate-600 flex items-center gap-2">
-                    <span>{exp.organization}</span>
-                    <span>•</span>
-                    <span className="text-slate-800 font-semibold">
-                      {exp.startDate || 'N/A'} হতে {exp.isCurrent ? 'বর্তমান পর্যন্ত' : (exp.endDate || 'N/A')}
-                    </span>
+              <div key={exp.id} className="p-4 bg-white rounded-2xl border border-slate-200 shadow-2xs">
+                {editingExpId === exp.id ? (
+                  <form onSubmit={handleSaveEditExp} className="space-y-3 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        type="text"
+                        value={editExpDraft.designation}
+                        onChange={(e) => setEditExpDraft((d) => ({ ...d, designation: e.target.value }))}
+                        placeholder="পদবী"
+                        required
+                      />
+                      <Input
+                        type="text"
+                        value={editExpDraft.organization}
+                        onChange={(e) => setEditExpDraft((d) => ({ ...d, organization: e.target.value }))}
+                        placeholder="প্রতিষ্ঠানের নাম"
+                        required
+                      />
+                      <Input
+                        type="date"
+                        value={editExpDraft.startDate}
+                        onChange={(e) => setEditExpDraft((d) => ({ ...d, startDate: e.target.value }))}
+                      />
+                      <div className="space-y-1">
+                        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editExpDraft.isCurrent}
+                            onChange={(e) => setEditExpDraft((d) => ({ ...d, isCurrent: e.target.checked }))}
+                            className="accent-emerald-700 rounded"
+                          />
+                          <span>বর্তমানে কর্মরত</span>
+                        </label>
+                        {!editExpDraft.isCurrent && (
+                          <Input
+                            type="date"
+                            value={editExpDraft.endDate}
+                            onChange={(e) => setEditExpDraft((d) => ({ ...d, endDate: e.target.value }))}
+                          />
+                        )}
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={editExpDraft.responsibilities}
+                        onChange={(e) => setEditExpDraft((d) => ({ ...d, responsibilities: e.target.value }))}
+                        placeholder="সংক্ষিপ্ত দায়িত্ব (ঐচ্ছিক)"
+                        className="sm:col-span-2 w-full px-3 py-2 bg-white border border-slate-200 rounded-xl outline-none focus:border-slate-400"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingExpId(null)}
+                        className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                      >
+                        বাতিল
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isUpdatingExp}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>{isUpdatingExp ? 'সেভ হচ্ছে...' : 'আপডেট করুন'}</span>
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="font-bold text-sm text-slate-900">{exp.designation}</div>
+                      <div className="text-xs font-semibold text-slate-600 flex flex-wrap items-center gap-2">
+                        <span>{exp.organization}</span>
+                        <span>•</span>
+                        <span className="text-slate-800 font-semibold">
+                          {exp.startDate || 'উল্লেখ নেই'} হতে {exp.isCurrent ? 'বর্তমান পর্যন্ত' : (exp.endDate || 'উল্লেখ নেই')}
+                        </span>
+                      </div>
+                      {exp.responsibilities && (
+                        <p className="text-xs text-slate-500 pt-1 leading-relaxed">{exp.responsibilities}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => startEditExp(exp)}
+                        title="সম্পাদনা করুন"
+                        className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteExperience(exp.id)}
+                        title="মুছুন"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                  {exp.responsibilities && (
-                    <p className="text-xs text-slate-500 pt-1 leading-relaxed">{exp.responsibilities}</p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onDeleteExperience(exp.id)}
-                  title="মুছুন"
-                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors shrink-0"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                )}
               </div>
             ))}
           </div>

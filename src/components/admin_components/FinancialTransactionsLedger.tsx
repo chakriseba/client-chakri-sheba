@@ -122,8 +122,27 @@ export default function FinancialTransactionsLedger({
       status: ['completed', 'processing', 'submitted'].includes(application.status) ? 'completed' : application.status === 'rejected' ? 'failed' : 'pending',
       date: application.date, kind: 'application'
     }));
+    const appIds = new Set(applications.map(a => String(a.id || '').trim()).filter(Boolean));
+    const appTrackingSet = new Set(
+      applications.map(a => String((a as any).trackingNumber || (a as any).teleTalkTrackingId || '').trim()).filter(Boolean)
+    );
+    const appTrxSet = new Set(
+      applications.map(a => String(a.trxId || '').trim()).filter(Boolean)
+    );
     const walletRows: TransactionRecord[] = walletTransactions
-      .filter(transaction => !applications.some(application => transaction.id === 'TXN-' + application.id))
+      .filter(transaction => {
+        const rawTx = transaction as any;
+        const refId = String(rawTx.referenceId || '').trim();
+        const txTrx = String(transaction.trxId || '').trim();
+        const isTxnPrefix = applications.some(a => transaction.id === 'TXN-' + a.id);
+        const matchesRefApp = Boolean(refId && appIds.has(refId));
+        const matchesTrxApp = Boolean(
+          txTrx &&
+            (appTrxSet.has(txTrx) ||
+              Array.from(appTrackingSet).some(trk => txTrx === `WALLET-${trk}` || txTrx === `MB-${trk}`)),
+        );
+        return !isTxnPrefix && !matchesRefApp && !matchesTrxApp;
+      })
       .map(transaction => {
         const rawTx = transaction as any;
         const normalizedType = String(transaction.type || '').toLowerCase();

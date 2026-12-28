@@ -642,10 +642,30 @@ function ProfilePageContent() {
     }
     
     // Combine structured fields into standard text address strings for backward compatibility
-    const combinedPresent = `${presentVillageRoad}${presentPostOffice ? ', ' + presentPostOffice : ''}${presentThana ? ', ' + presentThana : ''}${presentDistrict ? ', ' + presentDistrict : ''}${presentPostCode ? '-' + presentPostCode : ''}`;
-    const combinedPerm = sameAsPresent 
-      ? combinedPresent 
-      : `${permanentVillageRoad}${permanentPostOffice ? ', ' + permanentPostOffice : ''}${permanentThana ? ', ' + permanentThana : ''}${permanentDistrict ? ', ' + permanentDistrict : ''}${permanentPostCode ? '-' + permanentPostCode : ''}`;
+    const cleanPresentPostCode = toEnDigits(String(presentPostCode || '')).replace(/\D/g, '');
+    const cleanPermanentPostCode = toEnDigits(String(permanentPostCode || '')).replace(/\D/g, '');
+    const combinedPresent = [
+      presentVillageRoad?.trim(),
+      presentPostOffice?.trim(),
+      presentThana?.trim(),
+      presentDistrict
+        ? `${presentDistrict.trim()}${cleanPresentPostCode ? `-${cleanPresentPostCode}` : ''}`
+        : cleanPresentPostCode,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    const combinedPerm = sameAsPresent
+      ? combinedPresent
+      : [
+          permanentVillageRoad?.trim(),
+          permanentPostOffice?.trim(),
+          permanentThana?.trim(),
+          permanentDistrict
+            ? `${permanentDistrict.trim()}${cleanPermanentPostCode ? `-${cleanPermanentPostCode}` : ''}`
+            : cleanPermanentPostCode,
+        ]
+          .filter(Boolean)
+          .join(', ');
 
     const resolvedHomeDistrict = (profile.district || '').trim() || presentDistrict;
     const resolvedHomeDivision =

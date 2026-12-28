@@ -248,7 +248,8 @@ export default async function SingleJobPage(props: Props) {
   const datePostedRaw = parseBengaliDateToIso(
     job.publishedDate || (job as any).publishedAt || (job as any).createdAt
   );
-  const datePosted = datePostedRaw ? `${datePostedRaw}T09:00:00+06:00` : new Date().toISOString();
+  const createdAtIso = (job as any).createdAt ? new Date((job as any).createdAt).toISOString() : undefined;
+  const datePosted = datePostedRaw ? `${datePostedRaw}T09:00:00+06:00` : createdAtIso;
   const validThroughRaw = parseBengaliDateToIso(job.deadline);
   const validThrough = validThroughRaw ? `${validThroughRaw}T17:00:00+06:00` : undefined;
   const salaryRange = parseSalaryRange(job.salary);
@@ -295,7 +296,7 @@ export default async function SingleJobPage(props: Props) {
       "name": job.organization,
       "value": job.id
     },
-    "datePosted": datePosted,
+    ...(datePosted ? { "datePosted": datePosted } : {}),
     "validThrough": validThrough,
     "employmentType": derivedEmploymentType,
     "directApply": true,

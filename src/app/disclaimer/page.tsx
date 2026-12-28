@@ -7,6 +7,14 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'আইনি তথ্য দায়মুক্তি (Disclaimer) | চাকরি সেবা',
   description: 'চাকরি সেবার আইনগত অবস্থান, সরকারি অনুমোদনের দায়মুক্তি এবং অফিশিয়াল গেজেট সম্পর্কিত প্রকাশ্য ঘোষণা।',
+  alternates: {
+    canonical: 'https://job-portal.moshiur.pro/disclaimer',
+  },
+  openGraph: {
+    title: 'আইনি তথ্য দায়মুক্তি (Disclaimer) | চাকরি সেবা',
+    description: 'চাকরি সেবার আইনগত অবস্থান, সরকারি অনুমোদনের দায়মুক্তি এবং অফিশিয়াল গেজেট সম্পর্কিত প্রকাশ্য ঘোষণা।',
+    url: 'https://job-portal.moshiur.pro/disclaimer',
+  },
 };
 
 export default function DisclaimerPage() {

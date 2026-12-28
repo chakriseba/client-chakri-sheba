@@ -95,7 +95,7 @@ export default function DocumentVaultPage() {
   // Filter custom documents from full list
   const customDocumentsList = documents.filter(d => 
     d.type === 'custom' || 
-    (!['photo', 'signature', 'nid_front', 'nid_back', 'father_nid', 'mother_nid', 'nagorik_certificate', 'birth_certificate', 'character_certificate', 'quota_certificate', 'noc_certificate', 'experience_certificate'].includes(d.type))
+    (!['photo', 'signature', 'nid_front', 'nid_back', 'father_nid', 'mother_nid', 'nagorik_certificate', 'birth_certificate', 'character_certificate', 'quota_certificate', 'noc_certificate', 'experience_certificate', 'ssc_certificate', 'hsc_certificate', 'graduation_certificate', 'masters_certificate'].includes(d.type))
   );
 
   const handleUploadCustomDoc = async (e: React.FormEvent) => {
@@ -506,6 +506,34 @@ export default function DocumentVaultPage() {
       desc: 'পূর্ববর্তী বা বর্তমান চাকরির অভিজ্ঞতা সনদ (অভিজ্ঞতা ভিত্তিক পদের জন্য)',
       url: (userProfile as any)?.experienceCertificateUrl || (userProfile as any)?.experienceUrl,
       icon: 'certificate'
+    },
+    {
+      type: 'ssc_certificate',
+      title: 'এসএসসি / সমমান সনদপত্র',
+      desc: 'মাধ্যমিক বা দাখিল সার্টিফিকেট / মার্কশিট (PDF বা ছবি)',
+      url: null,
+      icon: 'certificate'
+    },
+    {
+      type: 'hsc_certificate',
+      title: 'এইচএসসি / সমমান সনদপত্র',
+      desc: 'উচ্চ মাধ্যমিক বা আলিম সার্টিফিকেট / মার্কশিট (PDF বা ছবি)',
+      url: null,
+      icon: 'certificate'
+    },
+    {
+      type: 'graduation_certificate',
+      title: 'স্নাতক / ডিগ্রি সনদপত্র',
+      desc: 'অনার্স বা ডিগ্রি (পাস) মূল সনদ / প্রভিশনাল সার্টিফিকেট',
+      url: null,
+      icon: 'certificate'
+    },
+    {
+      type: 'masters_certificate',
+      title: 'স্নাতকোত্তর / মাস্টার্স সনদপত্র (ঐচ্ছিক)',
+      desc: 'মাস্টার্স বা কামিল মূল সনদ / প্রভিশনাল সার্টিফিকেট',
+      url: null,
+      icon: 'certificate'
     }
   ];
 
@@ -535,9 +563,10 @@ export default function DocumentVaultPage() {
           {officialDocumentSlots.map((item) => {
             const matchedDoc = documents.find(d => d.type === item.type);
             const resolvedUrl = item.url || matchedDoc?.fileUrl || matchedDoc?.dataUrl;
-            const isVerified = matchedDoc?.isVerified;
-            const isRejected = matchedDoc?.verificationStatus === 'REJECTED';
-            const isCorrection = matchedDoc?.verificationStatus === 'NEEDS_CORRECTION';
+            const statusUpper = String(matchedDoc?.verificationStatus || '').toUpperCase();
+            const isVerified = Boolean(matchedDoc?.isVerified) || statusUpper === 'VERIFIED' || statusUpper === 'APPROVED';
+            const isRejected = statusUpper === 'REJECTED';
+            const isCorrection = statusUpper === 'NEEDS_CORRECTION';
 
             return (
               <div
@@ -566,9 +595,9 @@ export default function DocumentVaultPage() {
                             ? 'text-amber-700 bg-amber-100 border border-amber-200'
                             : 'text-slate-700 bg-slate-100 border border-slate-200'
                         }`}>
-                          <CheckCircle2 className="w-3 h-3" />
+                          {isRejected ? <AlertCircle className="w-3 h-3" /> : <CheckCircle2 className="w-3 h-3" />}
                           <span>
-                            {isVerified ? 'যাচাইকৃত' : isRejected ? 'বাতিল' : isCorrection ? 'সংশোধন' : 'সংরক্ষিত'}
+                            {isVerified ? 'যাচাইকৃত' : isRejected ? 'প্রত্যাখ্যাত' : isCorrection ? 'সংশোধন' : 'সংরক্ষিত'}
                           </span>
                         </span>
                       ) : (

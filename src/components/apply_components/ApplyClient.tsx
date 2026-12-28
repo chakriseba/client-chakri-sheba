@@ -967,7 +967,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
           paymentMethod,
           useWalletSplit: paymentMethod !== 'Wallet' && Boolean(useWalletSplit),
           couponCode: appliedCouponCode || undefined,
-          trxId: trxId || (paymentMethod === 'Wallet' ? 'WALLET-AUTO-DEBIT' : ''),
+          trxId: paymentMethod === 'Wallet' ? '' : trxId,
           status: 'pending_payment',
           senderPhone,
           paymentScreenshotUrl: paymentScreenshotUrl || undefined,

@@ -680,7 +680,7 @@ export default function CvBuilderPage() {
   const todayFormatted =
     lang === 'bn'
       ? new Date().toLocaleDateString('bn-BD')
-      : new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      : new Date().toLocaleDateString('bn-BD', { day: '2-digit', month: 'long', year: 'numeric' });
   const languagesToShow =
     draft.languages.length > 0 ? draft.languages : [...t.defaultLanguages];
   const skillsToShow = draft.skills;

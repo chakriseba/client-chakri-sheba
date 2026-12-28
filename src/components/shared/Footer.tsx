@@ -290,8 +290,8 @@ export default function Footer({ initialSettings }: { initialSettings?: any } = 
       <div
         className={`w-full lg:w-10/12 mx-auto px-4 sm:px-6 lg:px-0 pt-10 sm:pt-12 ${
           hasFloatingBookingBar
-            ? 'pb-[calc(10rem+env(safe-area-inset-bottom))] md:pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-12'
-            : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-12'
+            ? 'pb-[calc(11.5rem+env(safe-area-inset-bottom))] md:pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-12'
+            : 'pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-12'
         }`}
       >
         <div className={`grid grid-cols-2 ${footerCols.length >= 4 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-x-4 gap-y-7 sm:gap-8`}>
@@ -385,8 +385,27 @@ export default function Footer({ initialSettings }: { initialSettings?: any } = 
           })}
         </div>
 
+        {/* Legal Pages Quick Links (Always visible for SEO & compliance) */}
+        <div className="border-t border-slate-800/80 mt-6 pt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[12px] sm:text-[13px] font-medium text-slate-400">
+          <Link href="/privacy-policy" className="hover:text-emerald-400 transition-colors whitespace-nowrap">
+            গোপনীয়তা নীতি (Privacy Policy)
+          </Link>
+          <span className="text-slate-700 hidden sm:inline">•</span>
+          <Link href="/terms-and-conditions" className="hover:text-emerald-400 transition-colors whitespace-nowrap">
+            ব্যবহারের শর্তাবলী (Terms)
+          </Link>
+          <span className="text-slate-700 hidden sm:inline">•</span>
+          <Link href="/disclaimer" className="hover:text-emerald-400 transition-colors whitespace-nowrap">
+            দায়মুক্তি (Disclaimer)
+          </Link>
+          <span className="text-slate-700 hidden sm:inline">•</span>
+          <Link href="/refund-policy" className="hover:text-emerald-400 transition-colors whitespace-nowrap">
+            রিফান্ড নীতি (Refund Policy)
+          </Link>
+        </div>
+
         {/* Disclaimer & Copyright */}
-        <div className="border-t border-slate-800/80 mt-5 pt-4 text-center text-[13px] text-slate-500 space-y-1.5">
+        <div className="border-t border-slate-800/60 mt-4 pt-4 text-center text-[13px] text-slate-500 space-y-1.5">
           <p className="max-w-4xl mx-auto leading-relaxed">
             {settings?.general?.footerDisclaimer || 'সতর্কতা: চাকরি সেবা কোনো সরকারি বা নিয়োগকারী প্রতিষ্ঠান নয়। আমরা বিভিন্ন অফিশিয়াল ওয়েবসাইট ও জাতীয় পত্রিকা থেকে সংগৃহীত চাকরির তথ্য ও সার্কুলার প্রকাশ করি এবং চাকরিপ্রার্থীদের সুবিধার্থে সঠিক নিয়মে ফর্ম পূরণে পেশাদার সহায়তা প্রদান করি।'}
           </p>
