@@ -46,11 +46,11 @@ interface ApplyClientProps {
 
 type ApplyTab = 'position' | 'profile' | 'media' | 'payment';
 
-const TABS: Array<{ id: ApplyTab; step: string; title: string }> = [
-  { id: 'position', step: '১', title: 'পদ নির্বাচন' },
-  { id: 'profile', step: '২', title: 'তথ্য ও সনদ' },
-  { id: 'media', step: '৩', title: 'ছবি ও স্বাক্ষর' },
-  { id: 'payment', step: '৪', title: 'পেমেন্ট ও সাবমিট' },
+const TABS: Array<{ id: ApplyTab; step: string; title: string; shortTitle: string }> = [
+  { id: 'position', step: '১', title: 'পদ নির্বাচন', shortTitle: 'পদ' },
+  { id: 'profile', step: '২', title: 'তথ্য ও সনদ', shortTitle: 'সনদ' },
+  { id: 'media', step: '৩', title: 'ছবি ও স্বাক্ষর', shortTitle: 'ছবি' },
+  { id: 'payment', step: '৪', title: 'পেমেন্ট ও সাবমিট', shortTitle: 'পেমেন্ট' },
 ];
 
 function ApplyFormContent({ initialJob }: ApplyClientProps) {
@@ -61,36 +61,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
 
   const [job, setJob] = useState<any>(initialJob);
   const [activeTab, setActiveTab] = useState<ApplyTab>('position');
-
-  // Fluid sliding pill indicator for tabs
-  const tabContainerRef = useRef<HTMLDivElement>(null);
-  const tabBtnRefs = useRef<Map<ApplyTab, HTMLButtonElement>>(new Map());
-  const [pillStyle, setPillStyle] = useState({ left: 0, top: 0, width: 0, height: 0, opacity: 0 });
-  const [pillReady, setPillReady] = useState(false);
-
-  const updateTabPill = useCallback(() => {
-    const btn = tabBtnRefs.current.get(activeTab);
-    if (btn) {
-      setPillStyle({
-        left: btn.offsetLeft,
-        top: btn.offsetTop,
-        width: btn.offsetWidth,
-        height: btn.offsetHeight,
-        opacity: 1,
-      });
-    }
-  }, [activeTab]);
-
-  useLayoutEffect(() => {
-    updateTabPill();
-    const t = setTimeout(() => setPillReady(true), 40);
-    return () => clearTimeout(t);
-  }, [updateTabPill]);
-
-  useEffect(() => {
-    window.addEventListener('resize', updateTabPill);
-    return () => window.removeEventListener('resize', updateTabPill);
-  }, [updateTabPill]);
+  const hasAutoAdvancedRef = useRef(false);
 
   useEffect(() => {
     if (!jobId) return;
@@ -480,6 +451,56 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
       );
     }
   };
+
+  // Auto-advance once on initial load to the first incomplete step (or payment if all prior steps are ready)
+  useEffect(() => {
+    if (!job || !isProfileLoaded || isLoadingDocs || hasAutoAdvancedRef.current) return;
+    hasAutoAdvancedRef.current = true;
+
+    const allIneligible = positionEligibilities.every((e) => !e.isEligible);
+    if (allIneligible) {
+      setActiveTab('position');
+      return;
+    }
+
+    const step2Complete =
+      isPrivateJob || selectedEduLevels.length > 0 || selectedDocIds.length > 0;
+    if (!step2Complete) {
+      setActiveTab('profile');
+      return;
+    }
+
+    const pSrc =
+      userProfile?.photoUrl && !userProfile.photoUrl.includes('/apply/')
+        ? userProfile.photoUrl
+        : vaultDocs.find((d) => d.type === 'photo')?.dataUrl ||
+          vaultDocs.find((d) => d.type === 'photo')?.fileUrl ||
+          '';
+    const sSrc =
+      userProfile?.signatureUrl && !userProfile.signatureUrl.includes('/apply/')
+        ? userProfile.signatureUrl
+        : vaultDocs.find((d) => d.type === 'signature')?.dataUrl ||
+          vaultDocs.find((d) => d.type === 'signature')?.fileUrl ||
+          '';
+    const step3Complete = isPrivateJob || (Boolean(pSrc) && Boolean(sSrc));
+    if (!step3Complete) {
+      setActiveTab('media');
+      return;
+    }
+
+    setActiveTab('payment');
+  }, [
+    job,
+    isProfileLoaded,
+    isLoadingDocs,
+    positionEligibilities,
+    isPrivateJob,
+    selectedEduLevels.length,
+    selectedDocIds.length,
+    userProfile?.photoUrl,
+    userProfile?.signatureUrl,
+    vaultDocs,
+  ]);
 
   const handleApplyCoupon = () => {
     if (!inputCouponCode.trim()) return;
@@ -1075,25 +1096,27 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
               {(job as any)?.experience ? ` • অভিজ্ঞতা: ${(job as any).experience}` : ''}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3 shrink-0 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
-            {isPrivateJob && externalApplyUrl && (
-              <a
-                href={externalApplyUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border border-slate-200"
-              >
-                <span>নিজে ফ্রি আবেদন (৳০)</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            )}
-            <div className="text-left md:text-right">
-              <span className="text-[11px] text-slate-500 block">
-                {isPrivateJob ? 'সার্ভিস চার্জ' : 'সর্বমোট প্রদেয় ফি'}
-              </span>
-              <span className="text-xl font-black font-mono text-slate-900">৳{toBanglaNumber(totalFee)}</span>
+          {activeTab === 'payment' && (
+            <div className="flex flex-wrap items-center gap-3 shrink-0 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
+              {isPrivateJob && externalApplyUrl && (
+                <a
+                  href={externalApplyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border border-slate-200"
+                >
+                  <span>নিজে ফ্রি আবেদন (৳০)</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+              <div className="text-left md:text-right">
+                <span className="text-[11px] text-slate-500 block">
+                  {isPrivateJob ? 'সার্ভিস চার্জ' : 'সর্বমোট প্রদেয় ফি'}
+                </span>
+                <span className="text-xl font-black font-mono text-slate-900">৳{toBanglaNumber(totalFee)}</span>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {orderSuccess ? (
@@ -1163,74 +1186,121 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
             </Link>
           </div>
         ) : (
-          /* Full-Width 2-Column Tabbed Application Layout */
-          <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* LEFT MAIN COLUMN (8 cols) */}
-            <div className="lg:col-span-8 space-y-4">
-              {/* Fluid Sliding Tab Bar */}
-              <div className="bg-white rounded-2xl border border-slate-200/90 p-1.5">
-                <div ref={tabContainerRef} className="relative grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                  <div
-                    aria-hidden="true"
-                    style={{
-                      left: pillStyle.left,
-                      top: pillStyle.top,
-                      width: pillStyle.width,
-                      height: pillStyle.height,
-                      opacity: pillStyle.opacity,
-                    }}
-                    className={`absolute rounded-xl bg-emerald-700 pointer-events-none ${
-                      pillReady ? 'transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]' : ''
-                    }`}
-                  />
-                  {TABS.map((tab) => {
-                    const isActive = activeTab === tab.id;
-                    const allIneligible = positionEligibilities.every((e) => !e.isEligible);
-                    const lacksGovtMedia = !isPrivateJob && (!photoPreviewSrc || !signaturePreviewSrc);
-                    const isLocked =
-                      (tab.id !== 'position' && allIneligible) ||
-                      (tab.id === 'payment' && lacksGovtMedia);
-                    return (
-                      <button
-                        key={tab.id}
-                        ref={(el) => {
-                          if (el) tabBtnRefs.current.set(tab.id, el);
-                        }}
-                        type="button"
-                        aria-disabled={isLocked}
-                        onClick={() => {
-                          if (tab.id !== 'position' && allIneligible) {
-                            showAlert('কোনো যোগ্য পদ না থাকায় পরবর্তী ধাপে যাওয়া যাবে না। অনুগ্রহ করে প্রোফাইল আপডেট করুন।');
-                            return;
-                          }
-                          if (tab.id === 'payment' && lacksGovtMedia) {
-                            setActiveTab('media');
-                            showAlert('পেমেন্ট ধাপে যাওয়ার আগে অবশ্যই পাসপোর্ট ছবি (৩০০×৩০০) এবং ডিজিটাল স্বাক্ষর (৩০০×৮০) যুক্ত করুন।');
-                            return;
-                          }
-                          setActiveTab(tab.id);
-                        }}
-                        className={`relative z-10 px-3 py-2.5 rounded-xl text-left transition-colors duration-200 flex items-center gap-2.5 ${
-                          isLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
-                        } ${
-                          isActive ? 'text-white' : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        <span
-                          className={`w-6 h-6 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 transition-colors duration-200 ${
-                            isActive ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-700'
-                          }`}
-                        >
-                          {tab.step}
-                        </span>
-                        <span className="text-xs font-semibold truncate">{tab.title}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+          /* Sequential Stepper Application Layout (Summary shown only on Payment step) */
+          <form
+            onSubmit={handleSubmitOrder}
+            className={
+              activeTab === 'payment'
+                ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start'
+                : 'max-w-3xl mx-auto space-y-4'
+            }
+          >
+            {/* LEFT / MAIN COLUMN */}
+            <div className={activeTab === 'payment' ? 'lg:col-span-8 space-y-4' : 'space-y-4'}>
+              {/* Single-Line Fluid Stepper with Tilted Line-Fill Animation (no scale effect) */}
+              {(() => {
+                const allIneligible = positionEligibilities.every((e) => !e.isEligible);
+                const step1Complete = !allIneligible;
+                const step2Complete =
+                  step1Complete && (isPrivateJob || selectedEduLevels.length > 0 || selectedDocIds.length > 0);
+                const step3Complete =
+                  step2Complete && (isPrivateJob || (Boolean(photoPreviewSrc) && Boolean(signaturePreviewSrc)));
+                const completionMap: Record<ApplyTab, boolean> = {
+                  position: step1Complete,
+                  profile: step2Complete,
+                  media: step3Complete,
+                  payment: false,
+                };
+                const unlockedMap: Record<ApplyTab, boolean> = {
+                  position: true,
+                  profile: step1Complete,
+                  media: step2Complete,
+                  payment: step3Complete,
+                };
+                const activeIdx = TABS.findIndex((t) => t.id === activeTab);
+                const progressPct = (activeIdx / (TABS.length - 1)) * 100;
 
-              <div key={activeTab} className="animate-fluid-tab">
+                return (
+                  <div className="bg-white rounded-2xl border border-slate-200/90 px-4 py-4 sm:px-6 sm:py-5">
+                    <div className="relative">
+                      {/* Base gray track */}
+                      <div
+                        aria-hidden="true"
+                        className="absolute top-[15px] left-[12.5%] right-[12.5%] h-[3px] rounded-full bg-slate-200 overflow-hidden"
+                      >
+                        {/* Fluid tilted animated fill (width only, zero scale) */}
+                        <div
+                          className="h-full rounded-full cs-stepper-line-fill"
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+
+                      <div className="relative z-10 grid grid-cols-4 gap-1">
+                        {TABS.map((tab, idx) => {
+                          const isActive = activeTab === tab.id;
+                          const isPast = idx < activeIdx;
+                          const isDone = completionMap[tab.id] && idx !== activeIdx;
+                          const isUnlocked = unlockedMap[tab.id];
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              aria-current={isActive ? 'step' : undefined}
+                              aria-disabled={!isUnlocked}
+                              onClick={() => {
+                                if (!unlockedMap.profile && tab.id !== 'position') {
+                                  showAlert('কোনো যোগ্য পদ না থাকায় পরবর্তী ধাপে যাওয়া যাবে না। অনুগ্রহ করে প্রোফাইল আপডেট করুন।');
+                                  return;
+                                }
+                                if (!unlockedMap.media && (tab.id === 'media' || tab.id === 'payment')) {
+                                  setActiveTab('profile');
+                                  showAlert('পরবর্তী ধাপে যাওয়ার আগে অন্তত একটি শিক্ষাগত যোগ্যতা বা সনদ নির্বাচন করুন।');
+                                  return;
+                                }
+                                if (!unlockedMap.payment && tab.id === 'payment') {
+                                  setActiveTab('media');
+                                  showAlert('পেমেন্ট ধাপে যাওয়ার আগে অবশ্যই পাসপোর্ট ছবি (৩০০×৩০০) এবং ডিজিটাল স্বাক্ষর (৩০০×৮০) যুক্ত করুন।');
+                                  return;
+                                }
+                                setActiveTab(tab.id);
+                              }}
+                              className={`flex flex-col items-center gap-1.5 text-center transition-colors duration-200 ${
+                                isUnlocked ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'
+                              }`}
+                            >
+                              <span
+                                className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors duration-300 ${
+                                  isActive
+                                    ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
+                                    : isPast || isDone
+                                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                                    : 'bg-white border-slate-300 text-slate-500'
+                                }`}
+                              >
+                                {isPast || isDone ? <Check className="w-4 h-4" /> : tab.step}
+                              </span>
+                              <span
+                                className={`text-[11px] sm:text-xs leading-tight whitespace-nowrap transition-colors duration-200 ${
+                                  isActive
+                                    ? 'font-bold text-emerald-800'
+                                    : isPast || isDone
+                                    ? 'font-semibold text-slate-700'
+                                    : 'font-medium text-slate-400'
+                                }`}
+                              >
+                                <span className="sm:hidden">{tab.shortTitle}</span>
+                                <span className="hidden sm:inline">{tab.title}</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div key={activeTab} className="cs-step-tilt-in">
 
               {/* TAB 1: POSITION SELECTION */}
               {activeTab === 'position' && (
@@ -1419,28 +1489,6 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                     </Link>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                    {[
-                      { label: 'প্রার্থীর নাম (English)', value: userProfile?.name || candidateName },
-                      { label: 'পিতার নাম', value: userProfile?.fatherName },
-                      { label: 'মাতার নাম', value: userProfile?.motherName },
-                      { label: 'মোবাইল নম্বর', value: userProfile?.phone || senderPhone },
-                      { label: 'এনআইডি নম্বর', value: userProfile?.nid, mono: true },
-                      { label: 'নিজ জেলা', value: userProfile?.district || candidateDistrict },
-                    ].map((item, i) => (
-                      <div key={i} className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                        <span className="text-slate-500 block text-[11px] mb-0.5">{item.label}</span>
-                        {item.value ? (
-                          <span className={`font-semibold text-slate-900 ${item.mono ? 'font-mono' : ''}`}>
-                            {item.value}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 text-[11px]">তথ্য যোগ করা নেই</span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-
                   {/* Educational Qualifications */}
                   <div className="border border-slate-200 rounded-xl overflow-hidden text-xs">
                     <div className="bg-slate-50 px-4 py-2.5 flex items-center justify-between border-b border-slate-200">
@@ -1572,8 +1620,15 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('media')}
-                      className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs sm:text-sm rounded-xl flex items-center gap-2 cursor-pointer"
+                      disabled={!isPrivateJob && selectedEduLevels.length === 0 && selectedDocIds.length === 0}
+                      onClick={() => {
+                        if (!isPrivateJob && selectedEduLevels.length === 0 && selectedDocIds.length === 0) {
+                          showAlert('পরবর্তী ধাপে যাওয়ার আগে অন্তত একটি শিক্ষাগত যোগ্যতা বা সনদ নির্বাচন করুন।');
+                          return;
+                        }
+                        setActiveTab('media');
+                      }}
+                      className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs sm:text-sm rounded-xl flex items-center gap-2 cursor-pointer"
                     >
                       <span>পরবর্তী: ছবি ও স্বাক্ষর</span>
                       <ArrowRight className="w-4 h-4" />
@@ -2109,43 +2164,45 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
               </div>
             </div>
 
-            {/* RIGHT STICKY SUMMARY SIDEBAR (4 cols) */}
-            <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-20">
-              <div className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4">
-                <h3 className="text-sm font-bold text-slate-900 pb-3 border-b border-slate-100">
-                  আবেদন সারসংক্ষেপ
-                </h3>
+            {/* RIGHT STICKY SUMMARY SIDEBAR (Only shown on final Payment step on both mobile & PC) */}
+            {activeTab === 'payment' && (
+              <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-20 cs-step-tilt-in">
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4">
+                  <h3 className="text-sm font-bold text-slate-900 pb-3 border-b border-slate-100">
+                    আবেদন সারসংক্ষেপ
+                  </h3>
 
-                <div className="space-y-2.5 text-xs">
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-500">নির্বাচিত পদ</span>
-                    <span className="font-semibold text-slate-900 text-right">
-                      {selectedPosition.title}
-                    </span>
-                  </div>
-                  {(!isPrivateJob || baseGovtFee > 0) && (
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">নির্বাচিত পদ</span>
+                      <span className="font-semibold text-slate-900 text-right">
+                        {selectedPosition.title}
+                      </span>
+                    </div>
+                    {(!isPrivateJob || baseGovtFee > 0) && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">{isPrivateJob ? 'আবেদন ফি' : 'সরকারি ফি'}</span>
+                        <span className="font-mono font-semibold text-slate-900">৳{toBanglaNumber(baseGovtFee)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between">
-                      <span className="text-slate-500">{isPrivateJob ? 'আবেদন ফি' : 'সরকারি ফি'}</span>
-                      <span className="font-mono font-semibold text-slate-900">৳{toBanglaNumber(baseGovtFee)}</span>
+                      <span className="text-slate-500">সার্ভিস চার্জ</span>
+                      <span className="font-mono font-semibold text-slate-900">৳{toBanglaNumber(baseServiceFee)}</span>
                     </div>
-                  )}
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">সার্ভিস চার্জ</span>
-                    <span className="font-mono font-semibold text-slate-900">৳{toBanglaNumber(baseServiceFee)}</span>
-                  </div>
-                  {effectiveCouponDiscount > 0 && (
-                    <div className="flex justify-between text-rose-600 font-semibold">
-                      <span>কুপন ছাড় ({appliedCouponCode})</span>
-                      <span className="font-mono">-৳{toBanglaNumber(effectiveCouponDiscount)}</span>
+                    {effectiveCouponDiscount > 0 && (
+                      <div className="flex justify-between text-rose-600 font-semibold">
+                        <span>কুপন ছাড় ({appliedCouponCode})</span>
+                        <span className="font-mono">-৳{toBanglaNumber(effectiveCouponDiscount)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between pt-3 border-t border-slate-100 text-sm">
+                      <span className="font-bold text-slate-900">সর্বমোট প্রদেয়</span>
+                      <span className="font-black font-mono text-slate-900">৳{toBanglaNumber(totalFee)}</span>
                     </div>
-                  )}
-                  <div className="flex justify-between pt-3 border-t border-slate-100 text-sm">
-                    <span className="font-bold text-slate-900">সর্বমোট প্রদেয়</span>
-                    <span className="font-black font-mono text-slate-900">৳{toBanglaNumber(totalFee)}</span>
                   </div>
                 </div>
               </div>
-            </div>
+            )}
           </form>
         )}
       </div>
