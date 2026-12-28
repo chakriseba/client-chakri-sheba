@@ -126,6 +126,10 @@ export default function EmailTemplatesManager() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const selectedKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedKeyRef.current = selectedKey;
+  }, [selectedKey]);
   const [draft, setDraft] = useState<DraftState>({ subject: '', html: '', enabled: true });
 
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -188,13 +192,14 @@ export default function EmailTemplatesManager() {
         setTemplates(list);
 
         if (list.length > 0) {
-          setSelectedKey((prev) => {
-            const target =
-              keepSelection && prev ? list.find((t) => t.key === prev) || list[0] : list[0];
-            syncDraftFromTemplate(target);
-            return target.key;
-          });
+          const prev = selectedKeyRef.current;
+          const target =
+            keepSelection && prev ? list.find((t) => t.key === prev) || list[0] : list[0];
+          selectedKeyRef.current = target.key;
+          setSelectedKey(target.key);
+          syncDraftFromTemplate(target);
         } else {
+          selectedKeyRef.current = null;
           setSelectedKey(null);
         }
       } catch (err: any) {
