@@ -79,7 +79,9 @@ export default function JobAlertsPage() {
     if (user) {
       if (user.phone) setPhone(user.phone);
       if (user.email) setEmail(user.email);
-      if (user.district) setSelectedDivision(user.district);
+      if (user.division && BD_DIVISIONS.includes(user.division)) {
+        setSelectedDivision(user.division);
+      }
     }
 
     // 2. Fetch public subscriber stats
@@ -125,7 +127,7 @@ export default function JobAlertsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone: phone.trim(),
+          phone: normalizedPhone,
           email: email.trim() || undefined,
           channels,
           categories: selectedCats,
@@ -151,7 +153,7 @@ export default function JobAlertsPage() {
   };
 
   return (
-    <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800">
       {/* Breadcrumb */}
       <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
         <Link href="/" className="hover:text-emerald-700 transition-colors">হোম</Link>
