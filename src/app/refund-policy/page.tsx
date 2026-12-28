@@ -1,12 +1,18 @@
 import React from 'react';
+import Link from 'next/link';
 import { Metadata } from 'next';
 import PolicyLayout, { PolicySection } from '@/components/shared/PolicyLayout';
 
 export const dynamic = 'force-dynamic';
 
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://job-portal.moshiur.pro').replace(/\/+$/, '');
+
 export const metadata: Metadata = {
   title: 'রিফান্ড ও ফি ফেরত নীতিমালা (Refund & Cancellation Policy) | চাকরি সেবা',
   description: 'সরকারি আবেদন ফি ও সার্ভিস চার্জ ফেরত, ১০০% মানি-ব্যাক গ্যারান্টি এবং রিফান্ড প্রসেসিংয়ের প্রাতিষ্ঠানিক নির্দেশিকা।',
+  alternates: {
+    canonical: `${SITE_URL}/refund-policy`,
+  },
 };
 
 export default function RefundPolicyPage() {
@@ -71,7 +77,7 @@ export default function RefundPolicyPage() {
       content: (
         <>
           <p>
-            আপনার ট্রানজেকশন আইডি (TrxID) অথবা আবেদন ট্র্যাকিং কোড নিয়ে আমাদের <a href="/contact" className="text-emerald-700 underline font-semibold">হেল্পডেস্কে (/contact)</a> একটি টিকেট খুলুন অথবা জরুরি হেল্পলাইনে কল করুন। আমাদের ফিন্যান্স টিম অগ্রাধিকার ভিত্তিতে যাচাই করে দ্রুত রিফান্ড নিশ্চিত করবে।
+            আপনার ট্রানজেকশন আইডি (TrxID) অথবা আবেদন ট্র্যাকিং কোড নিয়ে আমাদের <Link href="/contact" className="text-emerald-700 underline font-semibold">হেল্পডেস্কে (/contact)</Link> একটি টিকেট খুলুন অথবা জরুরি হেল্পলাইনে কল করুন। আমাদের ফিন্যান্স টিম অগ্রাধিকার ভিত্তিতে যাচাই করে দ্রুত রিফান্ড নিশ্চিত করবে।
           </p>
         </>
       )
