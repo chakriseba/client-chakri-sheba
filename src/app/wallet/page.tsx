@@ -20,7 +20,7 @@ import {
   Check,
   Smartphone
 } from 'lucide-react';
-import { storage } from '@/lib/store';
+import { storage, syncAuthFromServer } from '@/lib/store';
 import { toBanglaNumber } from '@/lib/utils';
 import { fetchWithAuth } from '@/lib/axios';
 import { CandidateProfile, WalletTransaction } from '@/types';
@@ -50,6 +50,7 @@ export default function WalletPublicPage() {
   const displayOfficialNumber = selectedRawNumber || 'অ্যাডমিন প্যানেল থেকে নম্বর নির্ধারিত হয়নি';
 
   const handleCopyNumber = () => {
+    if (!officialNumber) return;
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(officialNumber);
       setCopied(true);
@@ -59,29 +60,49 @@ export default function WalletPublicPage() {
 
   useEffect(() => {
     setIsMounted(true);
-    const auth = storage.getAuth();
-    if (auth.isLoggedIn && auth.role === 'candidate') {
-      setIsLoggedIn(true);
-      const user = storage.getUser();
-      setProfile(user);
+    let cancelled = false;
 
-      // Fetch live transactions from server
-      fetchWithAuth('/api/wallet/transactions', {
-        cache: 'no-store'
-      })
-        .then(r => r.ok ? r.json() : null)
-        .then(data => {
+    const loadWallet = async () => {
+      let auth = storage.getAuth();
+      if (!auth.isLoggedIn) {
+        auth = await syncAuthFromServer();
+      }
+      if (cancelled) return;
+
+      if (auth.isLoggedIn && auth.role === 'candidate') {
+        setIsLoggedIn(true);
+        const user = storage.getUser();
+        setProfile(user);
+
+        // Fetch live transactions from server
+        try {
+          const res = await fetchWithAuth('/api/wallet/transactions', {
+            cache: 'no-store'
+          });
+          if (cancelled) return;
+          if (res.status === 401) {
+            setIsLoggedIn(false);
+            setProfile(null);
+            return;
+          }
+          const data = res.ok ? await res.json() : null;
+          if (cancelled) return;
           if (data && Array.isArray(data.transactions)) {
             setTransactions(data.transactions);
           }
           if (data && typeof data.walletBalance === 'number') {
             setProfile(prev => prev ? ({ ...prev, walletBalance: data.walletBalance }) : prev);
           }
-        })
-        .catch(() => {
-          setTransactions(storage.getTransactions());
-        });
-    }
+        } catch {
+          if (!cancelled) setTransactions(storage.getTransactions());
+        }
+      }
+    };
+
+    loadWallet();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleRecharge = async (e: React.FormEvent) => {
@@ -249,18 +270,20 @@ export default function WalletPublicPage() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleCopyNumber}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 self-start sm:self-center cursor-pointer shadow-xs ${
-                    copied 
-                      ? 'bg-emerald-700 text-white' 
-                      : 'bg-white hover:bg-slate-50 text-slate-800 border border-emerald-300'
-                  }`}
-                >
-                  {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5 text-emerald-700" />}
-                  <span>{copied ? 'নম্বর কপি হয়েছে' : 'নম্বর কপি করুন'}</span>
-                </button>
+                {officialNumber && (
+                  <button
+                    type="button"
+                    onClick={handleCopyNumber}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 self-start sm:self-center cursor-pointer shadow-xs ${
+                      copied 
+                        ? 'bg-emerald-700 text-white' 
+                        : 'bg-white hover:bg-slate-50 text-slate-800 border border-emerald-300'
+                    }`}
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5 text-emerald-700" />}
+                    <span>{copied ? 'নম্বর কপি হয়েছে' : 'নম্বর কপি করুন'}</span>
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2 border-t border-emerald-200/60 text-[11px] text-slate-600">
@@ -380,7 +403,13 @@ export default function WalletPublicPage() {
 
             {transactions.length > 0 ? (
               <div className="divide-y divide-slate-100">
-                {transactions.slice(0, 5).map(tx => (
+                {transactions.slice(0, 5).map(tx => {
+                  const isCredit = tx.type === 'recharge' || tx.type === 'refund';
+                  const statusStr = String(tx.status || '').toLowerCase();
+                  const isApproved = statusStr === 'completed' || statusStr === 'approved' || statusStr === 'success';
+                  const isPending = statusStr === 'pending';
+                  const isNegative = statusStr === 'failed' || statusStr === 'rejected' || statusStr === 'cancelled';
+                  return (
                   <div key={tx.id} className="py-2.5 flex items-center justify-between text-xs">
                     <div>
                       <div className="font-bold text-slate-800 line-clamp-1">
@@ -389,21 +418,30 @@ export default function WalletPublicPage() {
                       <div className="text-[10px] text-slate-400">TrxID: {tx.trxId}</div>
                     </div>
                     <div className="text-right">
-                      <div className={`font-black ${tx.type === 'recharge' ? 'text-emerald-700' : 'text-slate-900'}`}>
-                        {tx.type === 'recharge' ? '+' : '-'}৳{toBanglaNumber(tx.amount)}
+                      <div className={`font-black ${isCredit ? 'text-emerald-700' : 'text-slate-900'}`}>
+                        {isCredit ? '+' : '-'}৳{toBanglaNumber(tx.amount)}
                       </div>
                       <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${
-                        tx.status === 'pending'
+                        isPending
                           ? 'text-amber-800 bg-amber-50 border-amber-200'
-                          : tx.status === 'failed'
+                          : isNegative
                           ? 'text-rose-800 bg-rose-50 border-rose-200'
-                          : 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                          : isApproved
+                          ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                          : 'text-slate-700 bg-slate-50 border-slate-200'
                       }`}>
-                        {tx.status === 'pending' ? 'যাচাই হচ্ছে' : tx.status === 'failed' ? 'বাতিল' : 'অনুমোদিত'}
+                        {isPending
+                          ? 'যাচাই হচ্ছে'
+                          : isNegative
+                          ? 'বাতিল'
+                          : isApproved
+                          ? 'অনুমোদিত'
+                          : (tx.status || 'অজানা')}
                       </span>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="text-center py-8 text-xs text-slate-400">
