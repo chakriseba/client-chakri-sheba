@@ -81,7 +81,7 @@ export function getPlatformContacts(settings?: PlatformSettingsData | null) {
   const nagad = (settings?.operational?.nagadNumber || '').trim();
   const supportPhone = (settings?.general?.supportPhone || settings?.supportPhone || '').trim();
   const whatsappNumber = (settings?.general?.whatsappNumber || '').trim();
-  const contactEmail = (settings?.general?.contactEmail || settings?.contactEmail || 'support@moshiur.pro').trim();
+  const contactEmail = (settings?.general?.contactEmail || settings?.contactEmail || '').trim();
   return {
     bkashNumber: bkash,
     nagadNumber: nagad,
