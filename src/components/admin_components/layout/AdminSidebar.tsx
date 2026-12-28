@@ -180,7 +180,7 @@ export default function AdminSidebar({
   onCloseMobile,
   isCollapsed,
   onLogout,
-  adminEmail = 'admin@moshiur.pro',
+  adminEmail,
   adminName = 'সুপার অ্যাডমিন'
 }: AdminSidebarProps) {
   const ALIAS_TO_MAIN: Record<string, string> = {
@@ -268,7 +268,11 @@ export default function AdminSidebar({
         {/* Top Brand Logo Section */}
         <div className="flex items-center justify-between px-4 py-4 border-b border-slate-800/80 bg-[#070a12]">
           <div className="flex items-center overflow-hidden min-h-[40px]">
-            {!isCollapsed && (
+            {isCollapsed ? (
+              <div className="w-10 h-10 rounded-xl bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-black text-sm">
+                চা
+              </div>
+            ) : (
               <div className="flex flex-col min-w-0">
                 <span className="text-lg font-bold tracking-tight text-white truncate">
                   চাকরি সেবা
@@ -376,9 +380,11 @@ export default function AdminSidebar({
                   <span className="text-sm font-semibold text-white truncate leading-snug">
                     {adminName}
                   </span>
-                  <span className="text-2xs text-slate-400 truncate leading-snug">
-                    {adminEmail}
-                  </span>
+                  {adminEmail && (
+                    <span className="text-2xs text-slate-400 truncate leading-snug">
+                      {adminEmail}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
