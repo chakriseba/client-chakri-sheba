@@ -23,45 +23,70 @@ import {
 } from 'lucide-react';
 import { ExamNoticeItem } from '@/types/exams.types';
 import { useExamResource } from '@/hooks/usePlatformQueries';
+import { formatSafeDateBn } from '@/lib/utils';
+
+const sanitizeSafeUrl = (raw?: string | null): string | undefined => {
+  const val = String(raw || '').trim();
+  if (!val || val === '#') return undefined;
+  if (val.startsWith('/') && !val.startsWith('//')) return val;
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+};
 
 export default function ExamNoticesClient() {
   const { data: rawNotices = [] } = useExamResource<any>('notices');
   const notices: ExamNoticeItem[] = useMemo(
     () =>
       rawNotices.map((n: any) => {
-        const stageRaw = String(n.stage || 'WRITTEN').toLowerCase();
-        const typeMap: Record<string, any> = {
+        const stageRaw = String(n.stage || n.type || 'WRITTEN').toLowerCase().replace('-', '_');
+        const typeMap: Record<string, ExamNoticeItem['type']> = {
           preliminary: 'preliminary',
           mcq: 'preliminary',
           written: 'written',
           practical: 'practical',
-          viva: 'viva',
+          seat_plan: 'seat_plan',
+          seatplan: 'seat_plan',
         };
+        const mappedType = typeMap[stageRaw] || 'written';
+        const safePdfUrl = sanitizeSafeUrl(n.pdfUrl || n.noticePdfUrl || n.noticeUrl);
+        const seatPlanSummary = Array.isArray(n.seatPlanSummary)
+          ? n.seatPlanSummary
+          : Array.isArray(n.seatPlanList)
+            ? n.seatPlanList
+            : [];
         return {
           id: n.id,
           title: n.title || n.job?.titleBn || n.job?.title || 'পরীক্ষার নোটিশ',
           organization: n.organization || n.job?.organization || 'সরকারি প্রতিষ্ঠান',
-          type: typeMap[stageRaw] || 'written',
+          type: mappedType,
           typeLabel:
-            stageRaw === 'preliminary' || stageRaw === 'mcq'
+            mappedType === 'preliminary'
               ? 'প্রিলিমিনারি / এমসিকিউ'
-              : stageRaw === 'practical'
+              : mappedType === 'practical'
                 ? 'ব্যবহারিক পরীক্ষা'
-                : stageRaw === 'viva'
-                  ? 'মৌখিক (ভাইভা)'
-                  : 'লিখিত পরীক্ষা',
+                : mappedType === 'seat_plan'
+                  ? 'আসনবিন্যাস (Seat Plan)'
+                  : stageRaw === 'viva'
+                    ? 'মৌখিক (ভাইভা)'
+                    : 'লিখিত পরীক্ষা',
           badge: 'নতুন',
-          examDate: n.examDate ? new Date(n.examDate).toLocaleDateString('bn-BD') : 'ঘোষণা সাপেক্ষে',
+          examDate: formatSafeDateBn(n.examDate, false, 'ঘোষণা সাপেক্ষে'),
           examTime: n.examTime || 'সকাল ১০:০০ টা',
-          centersCount: n.venue || 'বিভিন্ন কেন্দ্র',
-          seatPlanUrl: n.noticeUrl || '#',
-          noticePdfUrl: n.noticeUrl || '#',
-          seatPlanList: [],
+          centersCount: n.venue || n.centersCount || 'বিভিন্ন কেন্দ্র',
+          pdfUrl: safePdfUrl,
+          seatPlanSummary,
           instructions: n.description
             ? String(n.description).split('\n').filter(Boolean)
             : ['পরীক্ষার ৩০ মিনিট পূর্বে প্রবেশপত্রসহ কেন্দ্রে উপস্থিত থাকুন।'],
           status: (n.status === 'published' ? 'upcoming' : n.status || 'upcoming') as any,
-          publishedDate: n.createdAt ? new Date(n.createdAt).toLocaleDateString('bn-BD') : '',
+          publishedDate: formatSafeDateBn(n.createdAt, false, ''),
           jobId: n.jobId || n.job?.id,
         } as ExamNoticeItem;
       }),
@@ -100,7 +125,7 @@ export default function ExamNoticesClient() {
   };
 
   return (
-    <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800">
       
       {/* Breadcrumb */}
       <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
