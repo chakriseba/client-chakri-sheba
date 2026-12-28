@@ -24,7 +24,11 @@ import {
   Trash2
 } from 'lucide-react';
 import { Coupon, RaffleCampaign } from '@/types';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
+
+const toBstDateTimeLocal = (value: Date = new Date()): string => {
+  return new Date(value.getTime() + 6 * 60 * 60 * 1000).toISOString().slice(0, 16);
+};
 import { toBanglaNumber } from '@/lib/utils';
 import { CustomSelect } from '@/components/ui/Select';
 
@@ -93,8 +97,8 @@ export default function CouponsRaffleManagement({ initialTab = 'coupons' }: Coup
   const [cDiscountValue, setCDiscountValue] = useState('15');
   const [cMinServiceCharge, setCMinServiceCharge] = useState('50');
   const [cMaxDiscountCap, setCMaxDiscountCap] = useState('');
-  const [cStartDate, setCStartDate] = useState(new Date().toISOString().slice(0, 16));
-  const [cExpiryDate, setCExpiryDate] = useState(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 16));
+  const [cStartDate, setCStartDate] = useState(toBstDateTimeLocal(new Date()));
+  const [cExpiryDate, setCExpiryDate] = useState(toBstDateTimeLocal(new Date(Date.now() + 30 * 86400000)));
   const [cGlobalUsageLimit, setCGlobalUsageLimit] = useState('');
   const [cPerCandidateLimit, setCPerCandidateLimit] = useState('1');
   const [cAllowCombineWithRaffle, setCAllowCombineWithRaffle] = useState(true);
@@ -121,8 +125,8 @@ export default function CouponsRaffleManagement({ initialTab = 'coupons' }: Coup
   const [rMaxBonusPerOrder, setRMaxBonusPerOrder] = useState('20');
   const [rMinServiceCharge, setRMinServiceCharge] = useState('50');
   const [rTotalBudget, setRTotalBudget] = useState('5000');
-  const [rStartDate, setRStartDate] = useState(new Date().toISOString().slice(0, 16));
-  const [rEndDate, setREndDate] = useState(new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 16));
+  const [rStartDate, setRStartDate] = useState(toBstDateTimeLocal(new Date()));
+  const [rEndDate, setREndDate] = useState(toBstDateTimeLocal(new Date(Date.now() + 60 * 86400000)));
   const [rAllowCombineWithCoupon, setRAllowCombineWithCoupon] = useState(true);
   useEffect(() => {
     loadCoupons();
@@ -133,7 +137,7 @@ export default function CouponsRaffleManagement({ initialTab = 'coupons' }: Coup
     setIsLoadingCoupons(true);
     setCouponFetchError(null);
     try {
-      const res = await fetch('/api/admin/coupons', { headers: getAdminHeaders(), credentials: 'include' });
+      const res = await fetchAdmin('/api/admin/coupons');
       if (res.status === 401) {
         setAuthStatus('unauthorized');
         setAuthErrorMsg('অ্যাডমিন সেশন পাওয়া যায়নি। অনুগ্রহ করে লগইন করুন।');
@@ -162,7 +166,7 @@ export default function CouponsRaffleManagement({ initialTab = 'coupons' }: Coup
     setIsLoadingCampaigns(true);
     setRaffleFetchError(null);
     try {
-      const res = await fetch('/api/admin/raffles', { headers: getAdminHeaders(), credentials: 'include' });
+      const res = await fetchAdmin('/api/admin/raffles');
       if (res.status === 401) {
         setAuthStatus('unauthorized');
         return;
@@ -230,9 +234,8 @@ export default function CouponsRaffleManagement({ initialTab = 'coupons' }: Coup
         payload.totalBudget = Number(cTotalBudget);
       }
 
-      const res = await fetch('/api/admin/coupons', {
+      const res = await fetchAdmin('/api/admin/coupons', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify(payload)
       });
 
@@ -260,9 +263,8 @@ export default function CouponsRaffleManagement({ initialTab = 'coupons' }: Coup
 
   const handleToggleCouponStatus = async (couponId: string, newStatus: 'active' | 'paused') => {
     try {
-      const res = await fetch(`/api/admin/coupons/${couponId}`, {
+      const res = await fetchAdmin(`/api/admin/coupons/${couponId}`, {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ status: newStatus === 'paused' ? 'DISABLED' : 'ACTIVE' })
       });
       const data = await res.json();
@@ -281,9 +283,8 @@ export default function CouponsRaffleManagement({ initialTab = 'coupons' }: Coup
   const handleDeleteCoupon = async (couponId: string, code: string) => {
     if (!await showConfirm(`আপনি কি "${code}" কুপনটি মুছে ফেলতে চান?`)) return;
     try {
-      const res = await fetch(`/api/admin/coupons/${couponId}`, {
+      const res = await fetchAdmin(`/api/admin/coupons/${couponId}`, {
         method: 'DELETE',
-        headers: getAdminHeaders(),
       });
       const data = await res.json();
       if (res.ok && data.success) {
@@ -341,9 +342,8 @@ export default function CouponsRaffleManagement({ initialTab = 'coupons' }: Coup
         payload.totalBudget = Number(rTotalBudget);
       }
 
-      const res = await fetch('/api/admin/raffles', {
+      const res = await fetchAdmin('/api/admin/raffles', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify(payload)
       });
 
@@ -369,10 +369,8 @@ export default function CouponsRaffleManagement({ initialTab = 'coupons' }: Coup
 
   const handleToggleRaffleStatus = async (campaignId: string, newStatus: 'active' | 'paused' | 'ended') => {
     try {
-      const res = await fetch(`/api/admin/raffles/${campaignId}`, {
+      const res = await fetchAdmin(`/api/admin/raffles/${campaignId}`, {
         method: 'PATCH',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({ status: newStatus })
       });
       const data = await res.json();
@@ -392,10 +390,8 @@ export default function CouponsRaffleManagement({ initialTab = 'coupons' }: Coup
   const handleDeleteRaffle = async (campaignId: string, title: string) => {
     if (!await showConfirm(`আপনি কি নিশ্চিত যে র‍্যাফেল ক্যাম্পেইন "${title}" মুছে ফেলতে চান?`)) return;
     try {
-      const res = await fetch(`/api/admin/raffles/${encodeURIComponent(campaignId)}`, {
+      const res = await fetchAdmin(`/api/admin/raffles/${encodeURIComponent(campaignId)}`, {
         method: 'DELETE',
-        headers: getAdminHeaders(),
-        credentials: 'include',
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
