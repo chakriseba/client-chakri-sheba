@@ -31,7 +31,7 @@ import {
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
-import { storage } from '@/lib/store';
+import { storage, parseFlexibleDate } from '@/lib/store';
 import { fetchWithAuth } from '@/lib/axios';
 import { useCandidateData } from '@/components/shared/CandidateDataProvider';
 import { toast, showAlert, showConfirm, showSuccess, showError } from '@/lib/sweetalert';
@@ -234,15 +234,43 @@ function ProfilePageContent() {
       proficiency: 'INTERMEDIATE',
     }));
 
+    const normalizedDob = (() => {
+      if (!parsed.dob) return currentProfile.dob;
+      const dt = parseFlexibleDate(String(parsed.dob));
+      if (!dt) return currentProfile.dob;
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    })();
+
+    const rawGender = String(parsed.gender || '').trim().toLowerCase();
+    const normalizedGender =
+      rawGender === 'female' || rawGender === 'নারী'
+        ? 'female'
+        : rawGender === 'male' || rawGender === 'পুরুষ'
+          ? 'male'
+          : rawGender === 'other' || rawGender === 'অন্যান্য'
+            ? 'other'
+            : currentProfile.gender;
+
+    const rawMarital = String(parsed.maritalStatus || '').trim().toLowerCase();
+    const normalizedMarital =
+      rawMarital === 'married' || rawMarital === 'বিবাহিত'
+        ? 'married'
+        : rawMarital === 'single' || rawMarital === 'unmarried' || rawMarital === 'অবিবাহিত'
+          ? 'single'
+          : currentProfile.maritalStatus;
+
     return {
       ...currentProfile,
       name: parsed.name || currentProfile.name,
       nameBn: parsed.nameBn || currentProfile.nameBn || currentProfile.name,
       fatherName: parsed.fatherName || currentProfile.fatherName,
       motherName: parsed.motherName || currentProfile.motherName,
-      dob: parsed.dob || currentProfile.dob,
-      gender: (parsed.gender === 'female' ? 'female' : 'male') as any,
-      maritalStatus: (parsed.maritalStatus === 'married' ? 'married' : 'single') as any,
+      dob: normalizedDob,
+      gender: normalizedGender as any,
+      maritalStatus: normalizedMarital as any,
       religion: parsed.religion || currentProfile.religion || 'ইসলাম (Islam)',
       nid: parsed.nid || currentProfile.nid,
       phone: parsed.phone || currentProfile.phone,
@@ -267,6 +295,10 @@ function ProfilePageContent() {
     setResumeImportSuccess(null);
 
     try {
+      const sessionRes = await fetchWithAuth('/api/auth/me', { method: 'GET', cache: 'no-store' });
+      if (!sessionRes.ok) {
+        throw new Error('আপনার সেশন শেষ হয়ে গেছে। অনুগ্রহ করে পুনরায় লগইন করুন।');
+      }
       const formData = new FormData();
       formData.append('file', resumeFile);
 
@@ -336,8 +368,8 @@ function ProfilePageContent() {
 
   const calculateAge = (dobString: string): string => {
     if (!dobString) return '';
-    const birthDate = new Date(dobString);
-    if (isNaN(birthDate.getTime())) return '';
+    const birthDate = parseFlexibleDate(dobString);
+    if (!birthDate) return '';
     const today = new Date();
     let years = today.getFullYear() - birthDate.getFullYear();
     let months = today.getMonth() - birthDate.getMonth();
@@ -873,6 +905,7 @@ function ProfilePageContent() {
     setIsSavingPrefs(true);
     try {
       const prefsPayload = {
+        ...((profile as any).careerPreferences || {}),
         preferredCategories: prefCategories,
         preferredOrgTypes: prefOrgTypes,
         preferredDivisions: prefDivisions,
