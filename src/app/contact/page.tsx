@@ -3,8 +3,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { CustomSelect } from '@/components/ui/Select';
-import { usePlatformSettings } from '@/hooks/usePlatformQueries';
-import { isValidBdPhone, normalizeBdPhone } from '@/lib/utils';
+import { usePlatformSettings, getPlatformContacts } from '@/hooks/usePlatformQueries';
+import { formatSafeDateBn, isValidBdPhone, normalizeBdPhone } from '@/lib/utils';
 import { 
   Phone, 
   MessageSquare, 
@@ -53,6 +53,8 @@ export default function ContactPage() {
   const [trackError, setTrackError] = useState<string | null>(null);
 
   const { data: settings } = usePlatformSettings();
+  const contacts = getPlatformContacts(settings);
+  const waDigits = String(contacts.whatsappNumber || settings?.general?.whatsappNumber || '').replace(/\D/g, '');
 
   useEffect(() => {
     // Read URL query parameters for tab=track or ticketId
@@ -117,7 +119,7 @@ export default function ContactPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: name.trim(),
-          phone: phone.trim(),
+          phone: normalizedPhone,
           email: email.trim() || undefined,
           category,
           subject: subject.trim() || undefined,
@@ -241,7 +243,7 @@ export default function ContactPage() {
     <div className="min-h-screen bg-slate-50 text-slate-800 pb-16">
       
       {/* 1. Breadcrumbs */}
-      <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
           <Link href="/" className="hover:text-emerald-700 transition-colors">হোম</Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
@@ -249,10 +251,10 @@ export default function ContactPage() {
         </div>
       </div>
 
-      <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         
         {/* Header Banner */}
-        <div className="text-left max-w-10/12 mx-auto space-y-3">
+        <div className="text-left max-w-4xl mx-auto space-y-3">
           <h1 className="text-2xl sm:text-4xl font-black text-slate-900 leading-tight">
             যেকোনো প্রয়োজনে আমরা আপনার পাশে আছি
           </h1>
@@ -271,7 +273,7 @@ export default function ContactPage() {
             </div>
             <h3 className="text-sm font-bold text-slate-900">জরুরি হেল্পলাইন</h3>
             <div className="text-base font-black text-emerald-800 font-mono">
-              {settings?.general?.supportPhone || 'হেল্পডেস্কের মাধ্যমে যোগাযোগ করুন'}
+              {contacts.supportPhone || settings?.general?.supportPhone || 'হেল্পডেস্কের মাধ্যমে যোগাযোগ করুন'}
             </div>
             <p className="text-xs text-slate-500">সকাল ৯:০০টা হতে রাত ১১:০০টা (প্রতিদিন)</p>
           </div>
@@ -282,9 +284,9 @@ export default function ContactPage() {
               <MessageSquare className="w-6 h-6" />
             </div>
             <h3 className="text-sm font-bold text-slate-900">WhatsApp চ্যাট</h3>
-            {settings?.general?.whatsappNumber ? (
+            {waDigits.length >= 10 ? (
               <a
-                href={`https://wa.me/${settings.general.whatsappNumber}`}
+                href={`https://wa.me/${waDigits}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-block text-xs font-bold text-white bg-green-600 hover:bg-green-700 px-4 py-2 rounded-xl transition-colors shadow-xs"
@@ -324,12 +326,18 @@ export default function ContactPage() {
               <Mail className="w-6 h-6" />
             </div>
             <h3 className="text-sm font-bold text-slate-900">অফিসিয়াল ইমেইল</h3>
-            <a 
-              href="mailto:support@moshiur.pro"
-              className="text-xs font-black text-indigo-700 block hover:underline"
-            >
-              support@moshiur.pro
-            </a>
+            {contacts.contactEmail ? (
+              <a 
+                href={`mailto:${contacts.contactEmail}`}
+                className="text-xs font-black text-indigo-700 block hover:underline"
+              >
+                {contacts.contactEmail}
+              </a>
+            ) : (
+              <span className="text-xs font-medium text-slate-500 block">
+                নিচের ফর্মের মাধ্যমে বার্তা পাঠান
+              </span>
+            )}
             <p className="text-xs text-slate-500">প্রাতিষ্ঠানিক ও লিগ্যাল যোগাযোগ</p>
           </div>
 
@@ -603,7 +611,7 @@ export default function ContactPage() {
                         )}
 
                         <div className="text-[11px] text-slate-400">
-                          সাবমিট সময়: {new Date(t.createdAt).toLocaleString('bn-BD')}
+                          সাবমিট সময়: {formatSafeDateBn(t.createdAt, true, '')}
                         </div>
                       </div>
                     ))}
