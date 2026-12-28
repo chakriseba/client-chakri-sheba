@@ -17,6 +17,17 @@ import {
 } from 'lucide-react';
 import { useCmsContent } from '@/hooks/usePlatformQueries';
 import { BlogPostItem } from '@/types/preparation.types';
+import { formatSafeDateBn } from '@/lib/utils';
+
+const normalizeBlogCategorySlug = (raw?: string | null): string => {
+  const val = String(raw || '').trim().toLowerCase();
+  if (/bcs|বিসিএস/.test(val)) return 'bcs';
+  if (/bank|ব্যাংক/.test(val)) return 'bank';
+  if (/primary|প্রাথমিক|dpe/.test(val)) return 'primary';
+  if (/gazette|গেজেট|বিধিমালা/.test(val)) return 'gazette';
+  if (/tips|টিপস|স্টাডি/.test(val)) return 'tips';
+  return val || 'career';
+};
 
 export default function BlogListClient() {
   const { data: rawPosts = [] } = useCmsContent('blog');
@@ -28,12 +39,12 @@ export default function BlogListClient() {
         title: p.title || '',
         excerpt: p.excerpt || '',
         category: p.category || 'ক্যারিয়ার',
-        categorySlug: (p.category || 'career').toLowerCase(),
+        categorySlug: normalizeBlogCategorySlug(p.categorySlug || p.category),
         author: p.author || 'চাকরি সেবা এডিটোরিয়াল',
         authorRole: 'এডিটোরিয়াল টিম',
-        date: p.publishedAt ? new Date(p.publishedAt).toLocaleDateString('bn-BD') : '',
+        date: formatSafeDateBn(p.publishedAt, false, ''),
         readTime: p.readTime || '৫ মিনিট',
-        viewsCount: 0,
+        viewsCount: Number(p.viewsCount ?? p.views ?? 0),
         coverGradient: 'from-emerald-800 to-teal-900',
         sections: [],
         relatedSlugs: [],
@@ -66,7 +77,7 @@ export default function BlogListClient() {
   const featuredPost = posts[0];
 
   return (
-    <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800">
       
       {/* Breadcrumb */}
       <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
@@ -116,11 +127,15 @@ export default function BlogListClient() {
                   <User className="w-3.5 h-3.5 text-emerald-600" />
                   <span>{featuredPost.author} ({featuredPost.authorRole})</span>
                 </span>
-                <span>•</span>
-                <span className="flex items-center gap-1">
-                  <Eye className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{toBn(featuredPost.viewsCount)} বার পঠিত</span>
-                </span>
+                {featuredPost.viewsCount > 0 && (
+                  <>
+                    <span>•</span>
+                    <span className="flex items-center gap-1">
+                      <Eye className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{toBn(featuredPost.viewsCount)} বার পঠিত</span>
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
