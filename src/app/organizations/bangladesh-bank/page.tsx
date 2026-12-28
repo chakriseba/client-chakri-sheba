@@ -5,6 +5,15 @@ import JobListingView from '@/components/jobs_components/JobListingView';
 export const metadata: Metadata = {
   title: 'বাংলাদেশ ব্যাংক নিয়োগ সার্কুলার ২০২৬ (Bangladesh Bank Jobs) | চাকরি সেবা',
   description: 'কেন্দ্রীয় ব্যাংক কর্তৃক সহকারী পরিচালক (AD), অফিসার ও ক্যাশ পদের সর্বশেষ নিয়োগ তথ্য।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/organizations/bangladesh-bank' },
+  openGraph: {
+    title: 'বাংলাদেশ ব্যাংক নিয়োগ সার্কুলার ২০২৬ (Bangladesh Bank Jobs) | চাকরি সেবা',
+    description: 'কেন্দ্রীয় ব্যাংক কর্তৃক সহকারী পরিচালক (AD), অফিসার ও ক্যাশ পদের সর্বশেষ নিয়োগ তথ্য।',
+    url: 'https://job-portal.moshiur.pro/organizations/bangladesh-bank',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default function Page() {
