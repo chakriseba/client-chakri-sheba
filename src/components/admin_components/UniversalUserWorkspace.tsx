@@ -8,7 +8,7 @@ import AddressLocationFields from '@/components/shared/AddressLocationFields';
 import EducationFormFields from '@/components/shared/EducationFormFields';
 import { QUOTA_SELECT_OPTIONS } from '@/constants';
 import { useUrlTab } from '@/hooks/useUrlTab';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
   LayoutDashboard,
@@ -77,7 +77,8 @@ import {
 import FluidTabBar from './layout/FluidTabBar';
 import { CustomSelect } from '@/components/ui/Select';
 import { toBanglaNumber } from '@/lib/utils';
-import { fetchAdmin } from '@/lib/axios';
+import { fetchAdmin, ensureAdminSession } from '@/lib/axios';
+import { parseFlexibleDate } from '@/lib/store';
 
 const formatFileSize = (size: any): string => {
   if (size === null || size === undefined || size === '') return 'PDF/JPG';
@@ -655,14 +656,37 @@ export default function UniversalUserWorkspace({
     return formSnapshot !== JSON.stringify(initialData);
   }, [formSnapshot, initialData]);
 
-  // Auto-save any change after a short 650ms debounce (manual Save remains optional)
+  const isSavingRef = useRef(false);
+  const lastFailedSnapshotRef = useRef<string | null>(null);
+
+  const toDateInput = (raw?: string | null): string => {
+    if (!raw) return '';
+    const trimmed = String(raw).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    const isoMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})T/);
+    if (isoMatch) return isoMatch[1];
+    const parsed = parseFlexibleDate(trimmed);
+    if (!parsed) return '';
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
   useEffect(() => {
-    if (loading || !candidateId || !isDirty || !isUsernameValid || isSaving) return;
+    isSavingRef.current = isSaving;
+  }, [isSaving]);
+
+  // Auto-save any change after a short 650ms debounce (never infinite-loop on failed PATCH)
+  useEffect(() => {
+    if (loading || !candidateId || !isDirty || !isUsernameValid) return;
+    if (lastFailedSnapshotRef.current === formSnapshot) return;
 
     if (autoSaveTimerRef.current) {
       clearTimeout(autoSaveTimerRef.current);
     }
     autoSaveTimerRef.current = setTimeout(() => {
+      if (isSavingRef.current) return;
       void handleSave(undefined, undefined, true);
     }, 650);
 
@@ -671,7 +695,7 @@ export default function UniversalUserWorkspace({
         clearTimeout(autoSaveTimerRef.current);
       }
     };
-  }, [formSnapshot, loading, candidateId, isDirty, isUsernameValid, isSaving]);
+  }, [formSnapshot, loading, candidateId, isDirty, isUsernameValid]);
 
   // Window beforeunload warning
   useEffect(() => {
@@ -777,16 +801,28 @@ export default function UniversalUserWorkspace({
     if (!candidateId || !file) return;
     setIsUploadingDoc(true);
     try {
+      const sessionOk = await ensureAdminSession();
+      if (!sessionOk) {
+        throw new Error('আপনার অ্যাডমিন সেশনের মেয়াদ শেষ হয়ে গেছে। পুনরায় লগইন করুন।');
+      }
       const fd = new FormData();
       fd.append('file', file);
       fd.append('docType', targetDoc?.type || newDocType);
       fd.append('docTitle', targetDoc?.title || newDocTitle.trim() || file.name);
       if (targetDoc?.id) fd.append('replaceDocumentId', targetDoc.id);
 
-      const uploadRes = await fetchAdmin(`/api/admin/candidates/${candidateId}/documents`, {
-        method: 'POST',
-        body: fd,
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 120000);
+      let uploadRes: Response;
+      try {
+        uploadRes = await fetchAdmin(`/api/admin/candidates/${candidateId}/documents`, {
+          method: 'POST',
+          body: fd,
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
       const uploadData = await uploadRes.json().catch(() => ({}));
       if (!uploadRes.ok || uploadData.success === false) {
         throw new Error(uploadData.error || uploadData.message || 'ফাইল আপলোড ব্যর্থ হয়েছে');
@@ -884,6 +920,7 @@ export default function UniversalUserWorkspace({
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'তথ্য সংরক্ষণ করা সম্ভব হয়নি।');
       }
+      lastFailedSnapshotRef.current = null;
 
       const returnedEduRaw = Array.isArray(data.candidate?.education) && data.candidate.education.length > 0
         ? data.candidate.education
@@ -953,6 +990,7 @@ export default function UniversalUserWorkspace({
       }
       onSaveSuccess(mergedCandidate);
     } catch (err: any) {
+      lastFailedSnapshotRef.current = latestSnapshotRef.current;
       setSaveError(err.message || 'সার্ভার এরর ঘটেছে।');
     } finally {
       setIsSaving(false);
@@ -966,9 +1004,12 @@ export default function UniversalUserWorkspace({
     setNewAdminNote('');
   };
 
-  // Handle Secure Password Reset
+  // Handle Secure Password Reset (crypto-secure CSPRNG)
   const handleGeneratePassword = async () => {
-    const tempPass = 'CS' + Math.floor(100000 + Math.random() * 900000);
+    const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$';
+    const bytes = new Uint8Array(12);
+    crypto.getRandomValues(bytes);
+    const tempPass = 'CS-' + Array.from(bytes, (b) => charset[b % charset.length]).join('');
     if (!await showConfirm(`আপনি কি নিশ্চিত যে "${formData.name}" এর জন্য একটি নতুন রেন্ডম পাসওয়ার্ড (${tempPass}) তৈরি ও রিসেট করতে চান?`)) return;
 
     setIsResettingPassword(true);
@@ -1315,7 +1356,9 @@ export default function UniversalUserWorkspace({
                   </div>
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                     <span className="text-slate-400 block text-[10px] font-bold uppercase">জন্ম তারিখ ও লিঙ্গ</span>
-                    <span className="text-slate-900 font-bold text-xs mt-0.5 block">{formData.dob || 'অনির্ধারিত'} • {formData.gender === 'female' ? 'নারী' : 'পুরুষ'}</span>
+                    <span className="text-slate-900 font-bold text-xs mt-0.5 block">
+                      {formData.dob || 'অনির্ধারিত'} • {formData.gender === 'female' ? 'নারী' : formData.gender === 'male' ? 'পুরুষ' : formData.gender === 'other' ? 'অন্যান্য' : 'অনির্ধারিত'}
+                    </span>
                   </div>
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                     <span className="text-slate-400 block text-[10px] font-bold uppercase">বিশেষ কোটা</span>
@@ -1478,7 +1521,7 @@ export default function UniversalUserWorkspace({
                     <label className="text-xs font-bold text-slate-700 block mb-1">জন্ম তারিখ (DOB)</label>
                     <input
                       type="date"
-                      value={formData.dob || ''}
+                      value={toDateInput(formData.dob)}
                       onChange={(e) => updateField('dob', e.target.value)}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-1 focus:ring-emerald-600 focus:outline-none"
                     />
@@ -2161,7 +2204,7 @@ export default function UniversalUserWorkspace({
                         <label className="font-bold text-slate-700 block mb-1">শুরুর তারিখ</label>
                         <input
                           type="date"
-                          value={tempExp.startDate || ''}
+                          value={toDateInput(tempExp.startDate)}
                           onChange={(e) => setTempExp({ ...tempExp, startDate: e.target.value })}
                           className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 focus:ring-1 focus:ring-emerald-600 focus:outline-none"
                         />
@@ -2172,7 +2215,7 @@ export default function UniversalUserWorkspace({
                         <input
                           type="date"
                           disabled={tempExp.isCurrent}
-                          value={tempExp.endDate || ''}
+                          value={toDateInput(tempExp.endDate)}
                           onChange={(e) => setTempExp({ ...tempExp, endDate: e.target.value })}
                           className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 focus:ring-1 focus:ring-emerald-600 focus:outline-none disabled:opacity-50"
                         />
@@ -2399,7 +2442,7 @@ export default function UniversalUserWorkspace({
                       <span key={lang?.id || lIdx} className="inline-flex items-center gap-1.5 px-3 py-1 bg-white text-slate-900 border border-slate-300 rounded-xl text-xs font-bold shadow-2xs">
                         <span>{label}</span>
                         {prof && (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded">
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
                             {prof}
                           </span>
                         )}
@@ -3115,9 +3158,9 @@ export default function UniversalUserWorkspace({
                           if (d.success) {
                             setSaveSuccessToast(`ব্যালেন্স সফলভাবে সমন্বয় করা হয়েছে! নতুন ব্যালেন্স: ৳${d.candidate.walletBalance}`);
                             setFormData(prev => ({ ...prev, walletBalance: d.candidate.walletBalance }));
+                            setInitialData(prev => ({ ...prev, walletBalance: d.candidate.walletBalance }));
                             setAdjAmount('');
                             setAdjReason('');
-                            loadCandidateData(candidateId);
                             setTimeout(() => setSaveSuccessToast(null), 3500);
                           } else {
                             setSaveError(d.error || 'সমন্বয় ব্যর্থ হয়েছে');
