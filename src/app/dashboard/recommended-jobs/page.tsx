@@ -150,34 +150,52 @@ export default function RecommendedJobsPage() {
     () => (feeds?.bestMatches || []).filter(isEligibleRecommendation),
     [feeds, profile]
   );
+  const eligibleSkillsMatches = useMemo(
+    () => (feeds?.skillsMatches || []).filter(isEligibleRecommendation),
+    [feeds, profile]
+  );
+  const eligibleEducationMatches = useMemo(
+    () => (feeds?.educationMatches || []).filter(isEligibleRecommendation),
+    [feeds, profile]
+  );
+  const eligibleLocationMatches = useMemo(
+    () => (feeds?.locationMatches || []).filter(isEligibleRecommendation),
+    [feeds, profile]
+  );
+  const eligibleClosingSoonMatches = useMemo(
+    () => (feeds?.closingSoonMatches || []).filter(isEligibleRecommendation),
+    [feeds, profile]
+  );
+  const eligibleRecentMatches = useMemo(
+    () => (feeds?.recentlyPublishedMatches || []).filter(isEligibleRecommendation),
+    [feeds, profile]
+  );
 
   const activeList = useMemo(() => {
     if (!feeds) return [];
     let list: EnrichedJobRecommendation[] = [];
     switch (activeTab) {
       case 'best':
-        list = feeds.bestMatches || [];
+        list = eligibleBestMatches;
         break;
       case 'skills':
-        list = feeds.skillsMatches || [];
+        list = eligibleSkillsMatches;
         break;
       case 'education':
-        list = feeds.educationMatches || [];
+        list = eligibleEducationMatches;
         break;
       case 'location':
-        list = feeds.locationMatches || [];
+        list = eligibleLocationMatches;
         break;
       case 'closingSoon':
-        list = feeds.closingSoonMatches || [];
+        list = eligibleClosingSoonMatches;
         break;
       case 'recent':
-        list = feeds.recentlyPublishedMatches || [];
+        list = eligibleRecentMatches;
         break;
       default:
-        list = feeds.bestMatches || [];
+        list = eligibleBestMatches;
     }
-
-    list = list.filter(isEligibleRecommendation);
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
@@ -194,7 +212,7 @@ export default function RecommendedJobsPage() {
     }
 
     return list;
-  }, [feeds, activeTab, searchQuery, selectedCategory, profile]);
+  }, [feeds, activeTab, searchQuery, selectedCategory, eligibleBestMatches, eligibleSkillsMatches, eligibleEducationMatches, eligibleLocationMatches, eligibleClosingSoonMatches, eligibleRecentMatches]);
 
   const totalMatchesCount = eligibleBestMatches.length;
   const excellentMatchesCount = eligibleBestMatches.filter(r => (r.match?.overallScore ?? 0) >= 90).length;
@@ -202,7 +220,7 @@ export default function RecommendedJobsPage() {
     const s = r.match?.overallScore ?? 0;
     return s >= 75 && s < 90;
   }).length;
-  const locationMatchesCount = (feeds?.locationMatches || []).filter(isEligibleRecommendation).length;
+  const locationMatchesCount = eligibleLocationMatches.length;
 
   return (
     <div className="space-y-6 w-full pb-16" data-testid="recommended-jobs-page">
@@ -257,11 +275,11 @@ export default function RecommendedJobsPage() {
             )}
             {[
               { id: 'best' as const, label: `সেরা ম্যাচ (${toBanglaNumber(eligibleBestMatches.length)})` },
-              { id: 'skills' as const, label: `স্কিলভিত্তিক (${toBanglaNumber(feeds?.skillsMatches?.length || 0)})` },
-              { id: 'education' as const, label: `শিক্ষাগত যোগ্যতা (${toBanglaNumber(feeds?.educationMatches?.length || 0)})` },
-              { id: 'location' as const, label: `পছন্দের লোকেশন (${toBanglaNumber(feeds?.locationMatches?.length || 0)})` },
-              { id: 'closingSoon' as const, label: `শীঘ্রই শেষ হচ্ছে (${toBanglaNumber(feeds?.closingSoonMatches?.length || 0)})` },
-              { id: 'recent' as const, label: `সম্প্রতি প্রকাশিত (${toBanglaNumber(feeds?.recentlyPublishedMatches?.length || 0)})` },
+              { id: 'skills' as const, label: `স্কিলভিত্তিক (${toBanglaNumber(eligibleSkillsMatches.length)})` },
+              { id: 'education' as const, label: `শিক্ষাগত যোগ্যতা (${toBanglaNumber(eligibleEducationMatches.length)})` },
+              { id: 'location' as const, label: `পছন্দের লোকেশন (${toBanglaNumber(eligibleLocationMatches.length)})` },
+              { id: 'closingSoon' as const, label: `শীঘ্রই শেষ হচ্ছে (${toBanglaNumber(eligibleClosingSoonMatches.length)})` },
+              { id: 'recent' as const, label: `সম্প্রতি প্রকাশিত (${toBanglaNumber(eligibleRecentMatches.length)})` },
             ].map((tab) => {
               const isActive = activeTab === tab.id;
               return (
