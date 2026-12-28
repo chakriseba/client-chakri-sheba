@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { ArrowRight, Plus, Trash2, RefreshCw, Link2, CheckCircle2, AlertCircle } from 'lucide-react';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { showConfirm } from '@/lib/sweetalert';
 import { CustomSelect } from '@/components/ui/Select';
 
@@ -27,9 +27,7 @@ export default function RedirectsManager() {
   const loadRedirects = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/redirects', {
-        headers: getAdminHeaders(),
-        credentials: 'include',
+      const res = await fetchAdmin('/api/admin/redirects', {
         cache: 'no-store',
       });
       if (res.ok) {
@@ -69,14 +67,22 @@ export default function RedirectsManager() {
       setFeedback({ type: 'error', text: 'উৎস পাথ (From Path) এবং গন্তব্য (To Path) উভয়ই আবশ্যক।' });
       return;
     }
+    const isSafeToPath =
+      (cleanTo.startsWith('/') && !cleanTo.startsWith('//')) ||
+      /^https?:\/\//i.test(cleanTo);
+    if (!isSafeToPath) {
+      setFeedback({
+        type: 'error',
+        text: 'গন্তব্য পাথ অবশ্যই "/" দিয়ে শুরু হতে হবে অথবা বৈধ http:// বা https:// URL হতে হবে।',
+      });
+      return;
+    }
 
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/admin/redirects', {
+      const res = await fetchAdmin('/api/admin/redirects', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({
           fromPath: cleanFrom,
           toPath: cleanTo,
@@ -105,10 +111,8 @@ export default function RedirectsManager() {
       return;
     }
     try {
-      const res = await fetch(`/api/admin/redirects/${encodeURIComponent(rule.id)}`, {
+      const res = await fetchAdmin(`/api/admin/redirects/${encodeURIComponent(rule.id)}`, {
         method: 'DELETE',
-        headers: getAdminHeaders(),
-        credentials: 'include',
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -146,7 +150,7 @@ export default function RedirectsManager() {
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
             <Link2 className="w-4 h-4 text-emerald-700" />
-            <h2 className="font-black text-sm text-slate-900">নতুন ৩0১ / ৩0২ রিডাইরেক্ট রুল যোগ করুন</h2>
+            <h2 className="font-black text-sm text-slate-900">নতুন ৩০১ / ৩০২ রিডাইরেক্ট রুল যোগ করুন</h2>
           </div>
           <button
             type="button"
@@ -237,9 +241,11 @@ export default function RedirectsManager() {
                 redirects.map((rule) => (
                   <tr key={rule.id} className="hover:bg-slate-50">
                     <td className="py-2.5 px-3 font-mono font-bold text-slate-900">{rule.fromPath}</td>
-                    <td className="py-2.5 px-3 font-mono text-emerald-700 flex items-center gap-1.5">
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate max-w-md">{rule.toPath}</span>
+                    <td className="py-2.5 px-3 font-mono text-emerald-700">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate max-w-md">{rule.toPath}</span>
+                      </div>
                     </td>
                     <td className="py-2.5 px-3">
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-800">
