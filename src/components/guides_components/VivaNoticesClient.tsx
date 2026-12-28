@@ -22,30 +22,47 @@ import {
 } from 'lucide-react';
 import { VivaNoticeItem } from '@/types/exams.types';
 import { useExamResource } from '@/hooks/usePlatformQueries';
+import { formatSafeDateBn } from '@/lib/utils';
+
+const sanitizeSafeUrl = (raw?: string | null): string | undefined => {
+  const val = String(raw || '').trim();
+  if (!val || val === '#') return undefined;
+  if (val.startsWith('/') && !val.startsWith('//')) return val;
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+};
 
 export default function VivaNoticesClient() {
   const { data: rawViva = [] } = useExamResource<any>('viva-notices');
   const vivaNotices: VivaNoticeItem[] = useMemo(
     () =>
-      rawViva.map((v: any) => ({
-        id: v.id,
-        title: v.title || 'ভাইভা নোটিশ',
-        organization: v.organization || 'সরকারি প্রতিষ্ঠান',
-        department: v.category || v.organization || 'সংশ্লিষ্ট দপ্তর',
-        postsCount: 0,
-        reportingTime: 'সকাল ০৯:৩০ মিনিট',
-        boardSchedules: [],
-        startDate: v.vivaDate ? new Date(v.vivaDate).toLocaleDateString('bn-BD') : 'ঘোষণা সাপেক্ষে',
-        endDate: v.vivaDate ? new Date(v.vivaDate).toLocaleDateString('bn-BD') : '',
-        vivaDate: v.vivaDate ? new Date(v.vivaDate).toLocaleDateString('bn-BD') : 'ঘোষণা সাপেক্ষে',
-        venue: v.venue || 'অফিশিয়াল নোটিশে উল্লিখিত স্থান',
-        rollRange: 'নোটিশ অনুযায়ী',
-        requiredDocuments: v.instructions
-          ? String(v.instructions).split('\n').filter(Boolean)
-          : ['মূল শিক্ষাগত যোগ্যতার সনদপত্র ও প্রবেশপত্র'],
-        noticePdfUrl: v.noticeUrl || '#',
-        status: (v.status === 'published' ? 'ongoing' : v.status || 'ongoing') as any,
-      } as VivaNoticeItem)),
+      rawViva.map((v: any) => {
+        const formattedStart = formatSafeDateBn(v.vivaDate || v.startDate, false, 'ঘোষণা সাপেক্ষে');
+        const formattedEnd = v.endDate ? formatSafeDateBn(v.endDate, false, '') : '';
+        return {
+          id: v.id,
+          title: v.title || 'ভাইভা নোটিশ',
+          organization: v.organization || 'সরকারি প্রতিষ্ঠান',
+          department: v.category || v.organization || 'সংশ্লিষ্ট দপ্তর',
+          postsCount: Number(v.postsCount ?? v.vacancies ?? v.totalPosts ?? 0),
+          reportingTime: v.reportingTime || 'সকাল ০৯:৩০ মিনিট',
+          boardSchedules: Array.isArray(v.boardSchedules) ? v.boardSchedules : [],
+          startDate: formattedStart,
+          endDate: formattedEnd && formattedEnd !== formattedStart ? formattedEnd : '',
+          venue: v.venue || 'অফিশিয়াল নোটিশে উল্লিখিত স্থান',
+          requiredDocuments: v.instructions
+            ? String(v.instructions).split('\n').filter(Boolean)
+            : ['মূল শিক্ষাগত যোগ্যতার সনদপত্র ও প্রবেশপত্র'],
+          pdfUrl: sanitizeSafeUrl(v.pdfUrl || v.noticePdfUrl || v.noticeUrl),
+        } as VivaNoticeItem;
+      }),
     [rawViva],
   );
   const [searchQuery, setSearchQuery] = useState('');
@@ -180,7 +197,7 @@ export default function VivaNoticesClient() {
                 <span className="text-slate-400 block text-[11px]">ভাইভার সময়কাল:</span>
                 <span className="font-bold text-slate-900 flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>{v.startDate} - {v.endDate}</span>
+                  <span>{v.endDate ? `${v.startDate} - ${v.endDate}` : v.startDate}</span>
                 </span>
               </div>
               <div className="space-y-1">
@@ -200,47 +217,49 @@ export default function VivaNoticesClient() {
             </div>
 
             {/* Board Schedule by Roll Numbers Table */}
-            <div className="space-y-2.5">
-              <h3 className="font-black text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
-                <Building2 className="w-4 h-4 text-emerald-700" />
-                <span>বোর্ডভিত্তিক তারিখ ও রোল নম্বর বণ্টন শিডিউল:</span>
-              </h3>
+            {v.boardSchedules && v.boardSchedules.length > 0 && (
+              <div className="space-y-2.5">
+                <h3 className="font-black text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
+                  <Building2 className="w-4 h-4 text-emerald-700" />
+                  <span>বোর্ডভিত্তিক তারিখ ও রোল নম্বর বণ্টন শিডিউল:</span>
+                </h3>
 
-              <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-100/80 border-b border-slate-200 text-slate-700 font-bold">
-                      <tr>
-                        <th className="p-3">বোর্ড ও কক্ষ নম্বর</th>
-                        <th className="p-3">ভাইভার তারিখ ও সময়</th>
-                        <th className="p-3">রোল নম্বর রেঞ্জ</th>
-                        <th className="p-3 text-right">প্রার্থী সংখ্যা</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
-                      {v.boardSchedules.map((bs, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50/70">
-                          <td className="p-3 font-bold text-slate-900">
-                            {bs.boardNo}
-                          </td>
-                          <td className="p-3 text-slate-600">
-                            {bs.date} • {bs.time}
-                          </td>
-                          <td className="p-3">
-                            <span className="font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 inline-block text-[11px]">
-                              {bs.rollRange}
-                            </span>
-                          </td>
-                          <td className="p-3 text-right font-bold text-slate-800 font-mono">
-                            {toBn(bs.candidatesCount)} জন
-                          </td>
+                <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-100/80 border-b border-slate-200 text-slate-700 font-bold">
+                        <tr>
+                          <th className="p-3">বোর্ড ও কক্ষ নম্বর</th>
+                          <th className="p-3">ভাইভার তারিখ ও সময়</th>
+                          <th className="p-3">রোল নম্বর রেঞ্জ</th>
+                          <th className="p-3 text-right">প্রার্থী সংখ্যা</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {v.boardSchedules.map((bs, idx) => (
+                          <tr key={idx} className="hover:bg-slate-50/70">
+                            <td className="p-3 font-bold text-slate-900">
+                              {bs.boardNo}
+                            </td>
+                            <td className="p-3 text-slate-600">
+                              {bs.date} • {bs.time}
+                            </td>
+                            <td className="p-3">
+                              <span className="font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 inline-block text-[11px]">
+                                {bs.rollRange}
+                              </span>
+                            </td>
+                            <td className="p-3 text-right font-bold text-slate-800 font-mono">
+                              {toBn(bs.candidatesCount)} জন
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {/* Required Documents Checklist */}
             <div className="bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-3">
@@ -259,9 +278,8 @@ export default function VivaNoticesClient() {
                   const docKey = `${v.id}-doc-${i}`;
                   const isChecked = Boolean(checkedDocs[docKey]);
                   return (
-                    <div
+                    <label
                       key={i}
-                      onClick={() => toggleDoc(docKey)}
                       className={`p-3 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-all ${
                         isChecked ? 'bg-emerald-50/60 border-emerald-300 text-emerald-950 font-semibold' : 'bg-white border-slate-200 text-slate-700'
                       }`}
@@ -275,7 +293,7 @@ export default function VivaNoticesClient() {
                       <span className="text-[11px] leading-relaxed select-none">
                         {docText}
                       </span>
-                    </div>
+                    </label>
                   );
                 })}
               </div>
