@@ -117,22 +117,24 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
   }, [job]);
 
   const initialPositionParam = searchParams.get('position');
-  const initialPosition = useMemo(() => {
+  const initialPositionIndex = useMemo(() => {
     if (initialPositionParam) {
-      const match = positions.find(
+      const idx = positions.findIndex(
         (p) =>
           p.title.toLowerCase() === initialPositionParam.toLowerCase() ||
           p.title.includes(initialPositionParam),
       );
-      if (match) return match;
+      if (idx >= 0) return idx;
     }
-    return positions[0];
+    return 0;
   }, [positions, initialPositionParam]);
 
   const { data: platformSettings } = usePlatformSettings();
   const platformContacts = getPlatformContacts(platformSettings);
 
-  const [selectedPosition, setSelectedPosition] = useState<JobPosition>(initialPosition);
+  const [selectedPositionIndex, setSelectedPositionIndex] = useState<number>(initialPositionIndex);
+  const selectedPosition: JobPosition = positions[selectedPositionIndex] || positions[0];
+  const validateReqIdRef = useRef(0);
   const [paymentMethod, setPaymentMethod] = useState<'bKash' | 'Nagad' | 'Wallet'>('bKash');
   const [trxId, setTrxId] = useState('');
   const [userProfile, setUserProfile] = useState<any>(emptyCandidateProfile);
@@ -200,8 +202,8 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
   const [isProfileLoaded, setIsProfileLoaded] = useState(false);
 
   useEffect(() => {
-    setSelectedPosition(initialPosition);
-  }, [initialPosition]);
+    setSelectedPositionIndex(initialPositionIndex);
+  }, [initialPositionIndex]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -269,9 +271,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
   }, [jobId]);
 
   const blockingApplication = useMemo(() => {
-    const matchedIdx = positions.findIndex(
-      (p) => p.title === selectedPosition.title && (p.grade || '') === (selectedPosition.grade || ''),
-    );
+    const matchedIdx = selectedPositionIndex;
     const normSelectedTitle = (selectedPosition.title || '').trim().toLowerCase();
     return existingAppsForJob.find((app: any) => {
       const st = String(app?.status || '').toUpperCase();
@@ -279,10 +279,12 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
       if (st === 'REJECTED' || st === 'CANCELLED') return false;
       const samePosIdx = typeof app.positionIndex === 'number' && matchedIdx >= 0 && app.positionIndex === matchedIdx;
       const appPostName = String(app.postName || app.positionName || '').trim().toLowerCase();
-      const samePosName = Boolean(appPostName && normSelectedTitle && appPostName === normSelectedTitle);
+      const samePosName = Boolean(
+        typeof app.positionIndex !== 'number' && appPostName && normSelectedTitle && appPostName === normSelectedTitle,
+      );
       return samePosIdx || samePosName || positions.length <= 1;
     }) || null;
-  }, [existingAppsForJob, positions, selectedPosition]);
+  }, [existingAppsForJob, positions, selectedPosition, selectedPositionIndex]);
 
   const isPrivateJob = Boolean(
     (job as any)?.jobType === 'PRIVATE' ||
@@ -303,17 +305,21 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
     return fallback;
   };
 
-  const baseGovtFee = isPrivateJob ? 0 : toSafeFee(selectedPosition.govtFee ?? job?.govtFee, 0);
-  const baseServiceFee = Math.max(
-    0,
-    toSafeFee(
-      (selectedPosition as any).serviceCharge ??
-        (selectedPosition as any).serviceFee ??
-        (job as any)?.serviceCharge ??
-        job?.serviceFee,
-      0,
-    ),
-  );
+  const getPositionFees = (pos: JobPosition | null | undefined) => {
+    const rawGovt = isPrivateJob ? pos?.govtFee ?? 0 : pos?.govtFee ?? job?.govtFee ?? 0;
+    const rawService =
+      (pos as any)?.serviceCharge ??
+      (pos as any)?.serviceFee ??
+      (job as any)?.serviceCharge ??
+      job?.serviceFee ??
+      0;
+    return {
+      govtFee: Math.max(0, toSafeFee(rawGovt, 0)),
+      serviceFee: Math.max(0, toSafeFee(rawService, 0)),
+    };
+  };
+
+  const { govtFee: baseGovtFee, serviceFee: baseServiceFee } = getPositionFees(selectedPosition);
   const effectiveCouponDiscount = appliedSnapshot
     ? toSafeFee((appliedSnapshot as any).discountAmount ?? (appliedSnapshot as any).couponDiscount, 0)
     : 0;
@@ -341,11 +347,14 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
     couponToApply: string | null,
     raffleId?: string,
     overrideGovtFee?: number,
+    overrideServiceFee?: number,
   ) => {
+    const reqId = ++validateReqIdRef.current;
     setIsValidatingCoupon(true);
     setCouponError(null);
     try {
       const gFee = overrideGovtFee !== undefined ? overrideGovtFee : baseGovtFee;
+      const sFee = overrideServiceFee !== undefined ? overrideServiceFee : baseServiceFee;
       const campaignId =
         raffleId !== undefined ? raffleId : availableOffers?.raffleCampaign?.id || undefined;
       const res = await fetchWithAuth('/api/discounts/validate', {
@@ -353,12 +362,13 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           governmentFee: gFee,
-          serviceCharge: baseServiceFee,
+          serviceCharge: sFee,
           couponCode: couponToApply ? couponToApply.trim().toUpperCase() : undefined,
           raffleCampaignId: campaignId,
         }),
       });
       const data = await res.json();
+      if (reqId !== validateReqIdRef.current) return;
       if (res.ok && data.valid && data.snapshot) {
         setAppliedSnapshot(data.snapshot);
         if (couponToApply) {
@@ -373,12 +383,19 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
         }
       } else {
         setCouponError(data.message || data.error || 'কুপনটি প্রযোজ্য নয়।');
-        if (couponToApply) setAppliedCouponCode(null);
+        if (couponToApply) {
+          setAppliedCouponCode(null);
+          setCouponSuccess(null);
+          setAppliedSnapshot(null);
+        }
       }
     } catch {
+      if (reqId !== validateReqIdRef.current) return;
       setCouponError('কুপন যাচাই করা যায়নি।');
     } finally {
-      setIsValidatingCoupon(false);
+      if (reqId === validateReqIdRef.current) {
+        setIsValidatingCoupon(false);
+      }
     }
   };
 
@@ -437,20 +454,42 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
   }, [positions, job, userProfile, vaultDocs, isProfileLoaded]);
 
   useEffect(() => {
-    const currentIdx = positions.findIndex((p) => p.title === selectedPosition.title);
-    if (currentIdx >= 0 && positionEligibilities[currentIdx] && !positionEligibilities[currentIdx].isEligible) {
+    if (
+      positionEligibilities[selectedPositionIndex] &&
+      !positionEligibilities[selectedPositionIndex].isEligible
+    ) {
       const firstEligibleIdx = positionEligibilities.findIndex((e) => e.isEligible);
-      if (firstEligibleIdx >= 0) {
-        setSelectedPosition(positions[firstEligibleIdx]);
+      if (firstEligibleIdx >= 0 && firstEligibleIdx !== selectedPositionIndex) {
+        const nextPos = positions[firstEligibleIdx];
+        setSelectedPositionIndex(firstEligibleIdx);
+        setAppliedSnapshot(null);
+        const nextFees = getPositionFees(nextPos);
+        if (appliedCouponCode || availableOffers?.raffleCampaign?.id) {
+          void validateDiscounts(
+            appliedCouponCode,
+            availableOffers?.raffleCampaign?.id,
+            nextFees.govtFee,
+            nextFees.serviceFee,
+          );
+        }
       }
     }
-  }, [positions, positionEligibilities, selectedPosition.title]);
+  }, [positions, positionEligibilities, selectedPositionIndex]);
 
-  const handleSelectPosition = (pos: JobPosition, isEligible: boolean = true) => {
+  const handleSelectPosition = (pos: JobPosition, isEligible: boolean = true, idx: number = 0) => {
     if (!isEligible) return;
-    setSelectedPosition(pos);
-    const newGovtFee = isPrivateJob ? 0 : toSafeFee(pos.govtFee ?? job?.govtFee, 0);
-    validateDiscounts(appliedCouponCode, undefined, newGovtFee);
+    setSelectedPositionIndex(idx);
+    // Clear stale snapshot immediately so summary never flashes previous position's total
+    setAppliedSnapshot(null);
+    const nextFees = getPositionFees(pos);
+    if (appliedCouponCode || availableOffers?.raffleCampaign?.id) {
+      void validateDiscounts(
+        appliedCouponCode,
+        availableOffers?.raffleCampaign?.id,
+        nextFees.govtFee,
+        nextFees.serviceFee,
+      );
+    }
   };
 
   const handleApplyCoupon = () => {
@@ -901,12 +940,10 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
         return;
       }
 
-      const matchedPositionIndex = Array.isArray(job.positions)
-        ? job.positions.findIndex(
-            (p: JobPosition) => p.title === selectedPosition.title && (p.grade || '') === (selectedPosition.grade || ''),
-          )
-        : 0;
-      const positionIndex = matchedPositionIndex >= 0 ? matchedPositionIndex : 0;
+      const positionIndex =
+        selectedPositionIndex >= 0 && selectedPositionIndex < positions.length
+          ? selectedPositionIndex
+          : 0;
 
       const res = await fetchWithAuth('/api/applications', {
         method: 'POST',
@@ -1227,9 +1264,9 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                     {positions.map((pos, idx) => {
                       const posElig = positionEligibilities[idx] ?? { isEligible: true, reason: '' };
                       const isPosEligible = posElig.isEligible;
-                      const isSelected = isPosEligible && selectedPosition.title === pos.title;
-                      const pGovtFee = isPrivateJob ? 0 : toSafeFee(pos.govtFee ?? job?.govtFee, 200);
-                      const pTotal = pGovtFee + baseServiceFee;
+                      const isSelected = isPosEligible && idx === selectedPositionIndex;
+                      const { govtFee: pGovtFee, serviceFee: pServiceFee } = getPositionFees(pos);
+                      const pTotal = pGovtFee + pServiceFee;
                       return (
                         <div
                           key={idx}
@@ -1237,11 +1274,11 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                           tabIndex={isPosEligible ? 0 : -1}
                           aria-disabled={!isPosEligible}
                           data-testid={`position-option-${idx}`}
-                          onClick={() => handleSelectPosition(pos, isPosEligible)}
+                          onClick={() => handleSelectPosition(pos, isPosEligible, idx)}
                           onKeyDown={(e) => {
                             if (isPosEligible && (e.key === 'Enter' || e.key === ' ')) {
                               e.preventDefault();
-                              handleSelectPosition(pos, isPosEligible);
+                              handleSelectPosition(pos, isPosEligible, idx);
                             }
                           }}
                           className={`p-4 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
@@ -1300,12 +1337,12 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
 
                           <div className="text-right shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100">
                             <div className="text-[11px] text-slate-500">
-                              {isPrivateJob
-                                ? `সার্ভিস চার্জ ৳${toBanglaNumber(baseServiceFee)}`
-                                : `সরকারি ৳${toBanglaNumber(pGovtFee)} + সার্ভিস ৳${toBanglaNumber(baseServiceFee)}`}
+                              {pGovtFee > 0
+                                ? `${isPrivateJob ? 'আবেদন ফি' : 'সরকারি'} ৳${toBanglaNumber(pGovtFee)} + সার্ভিস ৳${toBanglaNumber(pServiceFee)}`
+                                : `সার্ভিস চার্জ ৳${toBanglaNumber(pServiceFee)}`}
                             </div>
                             <div className="text-sm font-bold text-slate-900 font-mono">
-                              মোট ৳{toBanglaNumber(isPrivateJob ? baseServiceFee : pTotal)}
+                              মোট ৳{toBanglaNumber(pTotal)}
                             </div>
                           </div>
                         </div>
@@ -2094,9 +2131,9 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                       {selectedPosition.title}
                     </span>
                   </div>
-                  {!isPrivateJob && (
+                  {(!isPrivateJob || baseGovtFee > 0) && (
                     <div className="flex justify-between">
-                      <span className="text-slate-500">সরকারি ফি</span>
+                      <span className="text-slate-500">{isPrivateJob ? 'আবেদন ফি' : 'সরকারি ফি'}</span>
                       <span className="font-mono font-semibold text-slate-900">৳{toBanglaNumber(baseGovtFee)}</span>
                     </div>
                   )}
@@ -2110,16 +2147,16 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                       <span className="font-mono">-৳{toBanglaNumber(effectiveCouponDiscount)}</span>
                     </div>
                   )}
-                  {effectiveRaffleDiscount > 0 && (
-                    <div className="flex justify-between text-emerald-700 font-semibold">
-                      <span>বোনাস ছাড়</span>
-                      <span className="font-mono">-৳{toBanglaNumber(effectiveRaffleDiscount)}</span>
-                    </div>
-                  )}
                   <div className="flex justify-between pt-3 border-t border-slate-100 text-sm">
                     <span className="font-bold text-slate-900">সর্বমোট প্রদেয়</span>
                     <span className="font-black font-mono text-slate-900">৳{toBanglaNumber(totalFee)}</span>
                   </div>
+                  {effectiveRaffleDiscount > 0 && (
+                    <div className="flex justify-between items-center text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200/70 rounded-lg px-2.5 py-1.5 font-medium">
+                      <span>রাফেল রিওয়ার্ড (প্রদেয় থেকে বাদ নয়)</span>
+                      <span className="font-mono font-bold">৳{toBanglaNumber(effectiveRaffleDiscount)}</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Readiness Checklist */}
