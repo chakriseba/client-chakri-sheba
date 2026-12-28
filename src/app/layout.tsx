@@ -66,10 +66,18 @@ const defaultMetadata: Metadata = {
   },
 };
 
+const SITE_HOST = (() => {
+  try {
+    return new URL(SITE_URL).host;
+  } catch {
+    return 'job-portal.moshiur.pro';
+  }
+})();
+
 const sanitizeText = (val: any, fallback: string): string => {
   const s = typeof val === 'string' ? val.trim() : '';
   if (!s || /\?{3,}/.test(s)) return fallback;
-  return s.replace(/chakrisheba\.com/gi, 'job-portal.moshiur.pro');
+  return s.replace(/chakrisheba\.com/gi, SITE_HOST);
 };
 
 export async function generateMetadata(): Promise<Metadata> {
