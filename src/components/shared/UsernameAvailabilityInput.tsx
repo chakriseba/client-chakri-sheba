@@ -95,15 +95,15 @@ export default function UsernameAvailabilityInput({
             onValidityRef.current?.(false);
           }
         } else {
-          setStatus('idle');
-          setMessage('');
-          onValidityRef.current?.(true);
+          setStatus('unavailable');
+          setMessage(data?.message || 'ইউজারনেম যাচাই করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+          onValidityRef.current?.(false);
         }
       } catch (err: any) {
         if (err?.name === 'AbortError') return;
-        setStatus('idle');
-        setMessage('');
-        onValidityRef.current?.(true);
+        setStatus('unavailable');
+        setMessage('সার্ভারের সাথে সংযোগে সমস্যা হয়েছে। ইউজারনেম যাচাই করা যায়নি।');
+        onValidityRef.current?.(false);
       }
     }, 380);
 
