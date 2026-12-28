@@ -315,6 +315,9 @@ export default function DynamicContentManager({ initialResource }: { initialReso
       setFeedback({ type: 'ok', text: 'সফলভাবে মুছে ফেলা হয়েছে।' });
       setTimeout(() => setFeedback(null), 3000);
     },
+    onError: (err: any) => {
+      setFeedback({ type: 'err', text: err?.message || 'মুছে ফেলার সময় ত্রুটি হয়েছে।' });
+    },
   });
 
   const openCreateForm = () => {
@@ -332,7 +335,14 @@ export default function DynamicContentManager({ initialResource }: { initialReso
     spec.fields.forEach((f) => {
       const raw = item[f.name];
       if (f.type === 'date' && raw) {
-        initial[f.name] = new Date(raw).toISOString().split('T')[0];
+        const parsed = new Date(raw);
+        if (!isNaN(parsed.getTime())) {
+          initial[f.name] = parsed.toISOString().split('T')[0];
+        } else if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw)) {
+          initial[f.name] = raw.slice(0, 10);
+        } else {
+          initial[f.name] = '';
+        }
       } else if (f.type === 'json') {
         initial[f.name] = typeof raw === 'string' ? raw : JSON.stringify(raw ?? [], null, 2);
       } else if (Array.isArray(raw)) {
