@@ -8,6 +8,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { CustomSelect } from '@/components/ui/Select';
 import { BANGLA_MONTHS, BANGLA_MONTH_OPTIONS, QUOTA_AGE_CHECK_OPTIONS } from '@/constants';
+import { formatEducationBn } from '@/constants/educationBoards';
 import { formatGradeRange, toEnDigits } from '@/lib/utils';
 import { useParams, useRouter } from 'next/navigation';
 import { 
@@ -1315,11 +1316,11 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
           </div>
         ) : isPrivateJob ? (
           <p className="text-[16px] text-slate-800 leading-relaxed font-normal">
-            <strong className="font-bold text-slate-950">{job.organization}</strong> সম্প্রতি ২০২৬ সালের নতুন নিয়োগ বিজ্ঞপ্তি প্রকাশ করেছে। এই সার্কুলারে <strong className="font-bold text-slate-950">{job.title}</strong> পদে মোট <strong className="font-bold text-emerald-800">{toBn(job.totalPosts)} টি শূন্যপদে</strong> জনবল নিয়োগ দেওয়া হবে। আবেদনের জন্য প্রার্থীদের ন্যূনতম <strong className="font-bold text-slate-900">{job.minEducation}</strong> যোগ্যতা এবং অভিজ্ঞতা ({jobExperience}) থাকতে হবে। কর্মস্থল: <strong className="font-bold text-slate-900">{jobWorkplace}</strong>। নির্বাচিত প্রার্থীদের <strong className="font-bold text-emerald-900">{salaryPhrase}</strong> ও প্রতিষ্ঠানের নীতিমালা অনুযায়ী অন্যান্য সুযোগ-সুবিধা প্রদান করা হবে। আগ্রহী প্রার্থীরা আগামী <strong className="font-bold text-rose-700">{formattedDeadline}</strong> তারিখের মধ্যে অফিশিয়াল পোর্টাল বা ইমেইলের মাধ্যমে সরাসরি ফ্রি আবেদন অথবা চাকরি সেবার মাধ্যমে সার্ভিস চার্জের বিনিময়ে আবেদন করতে পারবেন।
+            <strong className="font-bold text-slate-950">{job.organization}</strong> সম্প্রতি ২০২৬ সালের নতুন নিয়োগ বিজ্ঞপ্তি প্রকাশ করেছে। এই সার্কুলারে <strong className="font-bold text-slate-950">{job.title}</strong> পদে মোট <strong className="font-bold text-emerald-800">{toBn(job.totalPosts)} টি শূন্যপদে</strong> জনবল নিয়োগ দেওয়া হবে। আবেদনের জন্য প্রার্থীদের ন্যূনতম <strong className="font-bold text-slate-900">{formatEducationBn(job.minEducation)}</strong> যোগ্যতা এবং অভিজ্ঞতা ({jobExperience}) থাকতে হবে। কর্মস্থল: <strong className="font-bold text-slate-900">{jobWorkplace}</strong>। নির্বাচিত প্রার্থীদের <strong className="font-bold text-emerald-900">{salaryPhrase}</strong> ও প্রতিষ্ঠানের নীতিমালা অনুযায়ী অন্যান্য সুযোগ-সুবিধা প্রদান করা হবে। আগ্রহী প্রার্থীরা আগামী <strong className="font-bold text-rose-700">{formattedDeadline}</strong> তারিখের মধ্যে অফিশিয়াল পোর্টাল বা ইমেইলের মাধ্যমে সরাসরি ফ্রি আবেদন অথবা চাকরি সেবার মাধ্যমে সার্ভিস চার্জের বিনিময়ে আবেদন করতে পারবেন।
           </p>
         ) : (
           <p className="text-[16px] text-slate-800 leading-relaxed font-normal">
-            <strong className="font-bold text-slate-950">{job.organization}</strong> সম্প্রতি ২০২৬ সালের নতুন নিয়োগ বিজ্ঞপ্তি প্রকাশ করেছে। এই সার্কুলারে <strong className="font-bold text-emerald-900">{gradePhrase}</strong> <strong className="font-bold text-slate-950">{job.title}</strong> পদে মোট <strong className="font-bold text-emerald-800">{toBn(job.totalPosts)} টি শূন্যপদে</strong> জনবল নিয়োগ দেওয়া হবে। আবেদনের জন্য প্রার্থীদের স্বীকৃত বিশ্ববিদ্যালয় বা শিক্ষা বোর্ড থেকে ন্যূনতম <strong className="font-bold text-slate-900">{job.minEducation}</strong> থাকতে হবে। সাধারণ প্রার্থীদের বয়স <strong className="font-bold text-slate-900">{toBn(job.minAge ?? 18)} হতে {toBn(job.maxAge ?? 32)} বছর</strong> হতে হবে এবং বীর মুক্তিযোদ্ধা কোটার ক্ষেত্রে বয়স ৩২ বছর পর্যন্ত প্রযোজ্য। নির্বাচিত প্রার্থীদের {salaryPhrase} ও বাড়িভাড়া, চিকিৎসা ভাতাসহ যাবতীয় সরকারি সুযোগ-সুবিধা প্রদান করা হবে। আগ্রহী নারী ও পুরুষ উভয় প্রার্থী আগামী <strong className="font-bold text-rose-700">{formattedDeadline}</strong> তারিখের মধ্যে ওয়েবসাইট {resolvedOfficialLink ? <strong className="font-bold text-blue-700">{resolvedOfficialLink}</strong> : 'বা নির্ধারিত পোর্টাল'} এর মাধ্যমে অনলাইনে আবেদন সম্পন্ন করতে পারবেন।
+            <strong className="font-bold text-slate-950">{job.organization}</strong> সম্প্রতি ২০২৬ সালের নতুন নিয়োগ বিজ্ঞপ্তি প্রকাশ করেছে। এই সার্কুলারে <strong className="font-bold text-emerald-900">{gradePhrase}</strong> <strong className="font-bold text-slate-950">{job.title}</strong> পদে মোট <strong className="font-bold text-emerald-800">{toBn(job.totalPosts)} টি শূন্যপদে</strong> জনবল নিয়োগ দেওয়া হবে। আবেদনের জন্য প্রার্থীদের স্বীকৃত বিশ্ববিদ্যালয় বা শিক্ষা বোর্ড থেকে ন্যূনতম <strong className="font-bold text-slate-900">{formatEducationBn(job.minEducation)}</strong> থাকতে হবে। সাধারণ প্রার্থীদের বয়স <strong className="font-bold text-slate-900">{toBn(job.minAge ?? 18)} হতে {toBn(job.maxAge ?? 32)} বছর</strong> হতে হবে এবং বীর মুক্তিযোদ্ধা কোটার ক্ষেত্রে বয়স ৩২ বছর পর্যন্ত প্রযোজ্য। নির্বাচিত প্রার্থীদের {salaryPhrase} ও বাড়িভাড়া, চিকিৎসা ভাতাসহ যাবতীয় সরকারি সুযোগ-সুবিধা প্রদান করা হবে। আগ্রহী নারী ও পুরুষ উভয় প্রার্থী আগামী <strong className="font-bold text-rose-700">{formattedDeadline}</strong> তারিখের মধ্যে ওয়েবসাইট {resolvedOfficialLink ? <strong className="font-bold text-blue-700">{resolvedOfficialLink}</strong> : 'বা নির্ধারিত পোর্টাল'} এর মাধ্যমে অনলাইনে আবেদন সম্পন্ন করতে পারবেন।
           </p>
         )}
       </section>
@@ -1368,7 +1369,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                   ৪. শিক্ষাগত যোগ্যতা ও বিভাগ
                 </th>
                 <td className="sm:w-2/3 px-4 py-2.5 sm:py-3 font-medium text-slate-900">
-                  {job.minEducation}
+                  {formatEducationBn(job.minEducation)}
                 </td>
               </tr>
 

@@ -38,6 +38,7 @@ import { fetchWithAuth } from '@/lib/axios';
 import { usePlatformSettings, getPlatformContacts } from '@/hooks/usePlatformQueries';
 import { storage } from '@/lib/store';
 import { FinancialSnapshot, JobPosition, CandidateDocument } from '@/types';
+import { formatEducationBn } from '@/constants/educationBoards';
 
 interface ApplyClientProps {
   initialJob: any;
@@ -1322,7 +1323,10 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                               </div>
                               {(pos.minEducation || pos.salary) && (
                                 <p className="text-xs text-slate-500 line-clamp-1">
-                                  {[pos.minEducation, pos.salary ? `স্কেল: ${pos.salary}` : '']
+                                  {[
+                                    pos.minEducation ? formatEducationBn(pos.minEducation) : '',
+                                    pos.salary ? `স্কেল: ${pos.salary}` : '',
+                                  ]
                                     .filter(Boolean)
                                     .join(' • ')}
                                 </p>
@@ -1500,7 +1504,8 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                                 />
                                 <div>
                                   <div className="font-semibold text-slate-900">
-                                    {edu.level} — {edu.degree}
+                                    {formatEducationBn(edu.level)}
+                                    {edu.degree ? ` — ${formatEducationBn(edu.degree)}` : ''}
                                   </div>
                                   <div className="text-[11px] text-slate-500">
                                     {edu.boardOrUni} {edu.roll ? `• রোল: ${edu.roll}` : ''}

@@ -67,3 +67,69 @@ export function sortEducationsHighestFirst<T extends Record<string, any>>(educat
     return yearB - yearA;
   });
 }
+
+/**
+ * Formats education labels/requirements into clean Bengali for display
+ * without mutating stored DB values used by search/matching.
+ */
+export function formatEducationBn(raw?: string | null): string {
+  if (!raw) return '';
+  let text = String(raw).trim();
+  if (!text) return '';
+
+  // Remove redundant English abbreviations already paired with Bangla labels
+  text = text.replace(
+    /\s*\((?:SSC|S\.S\.C\.?|HSC|H\.S\.C\.?|JSC|J\.S\.C\.?|JDC|J\.D\.C\.?|Honours|Bachelor(?:'s)?|Graduation|Masters?|Diploma)\)/gi,
+    '',
+  ).trim();
+
+  // Exact standalone mappings with "/ সমমান"
+  if (/^(?:s\.?s\.?c\.?|secondary(?:\s+school\s+certificate)?)$/i.test(text)) return 'এসএসসি / সমমান';
+  if (/^(?:h\.?s\.?c\.?|higher\s+secondary(?:\s+certificate)?)$/i.test(text)) return 'এইচএসসি / সমমান';
+  if (/^j\.?s\.?c\.?$/i.test(text)) return 'জেএসসি / সমমান';
+  if (/^j\.?d\.?c\.?$/i.test(text)) return 'জেডিসি / সমমান';
+  if (/^(?:graduation|graduate|bachelor(?:'s)?|honours|degree|pass\s+course)$/i.test(text)) return 'স্নাতক / সমমান';
+  if (/^(?:masters?|post[\s-]?graduation)$/i.test(text)) return 'স্নাতকোত্তর / সমমান';
+  if (/^diploma$/i.test(text)) return 'ডিপ্লোমা / সমমান';
+  if (/^ph\.?d\.?$/i.test(text)) return 'পিএইচডি';
+  if (/^m\.?phil\.?$/i.test(text)) return 'এমফিল';
+
+  // Inline token replacements for mixed Bangla/English values
+  const replacements: Array<[RegExp, string]> = [
+    [/\bS\.?S\.?C\.?\b/gi, 'এসএসসি'],
+    [/\bH\.?S\.?C\.?\b/gi, 'এইচএসসি'],
+    [/\bJ\.?S\.?C\.?\b/gi, 'জেএসসি'],
+    [/\bJ\.?D\.?C\.?\b/gi, 'জেডিসি'],
+    [/\bB\.?B\.?A\.?\b/gi, 'বিবিএ'],
+    [/\bM\.?B\.?A\.?\b/gi, 'এমবিএ'],
+    [/\bB\.?Sc\.?\b/gi, 'বিএসসি'],
+    [/\bM\.?Sc\.?\b/gi, 'এমএসসি'],
+    [/\bB\.?S\.?S\.?\b/gi, 'বিএসএস'],
+    [/\bM\.?S\.?S\.?\b/gi, 'এমএসএস'],
+    [/\bB\.?Com\.?\b/gi, 'বিকম'],
+    [/\bM\.?Com\.?\b/gi, 'এমকম'],
+    [/\bB\.?A\.?\b/gi, 'বিএ'],
+    [/\bM\.?A\.?\b/gi, 'এমএ'],
+    [/\bPh\.?D\.?\b/gi, 'পিএইচডি'],
+    [/\bM\.?Phil\.?\b/gi, 'এমফিল'],
+    [/\b(?:Graduation|Graduate|Bachelor(?:'s)?|Honours)\b/gi, 'স্নাতক'],
+    [/\bMasters?\b/gi, 'স্নাতকোত্তর'],
+    [/\bDiploma\b/gi, 'ডিপ্লোমা'],
+    [/\bCSE\b/gi, 'সিএসই'],
+    [/\bEEE\b/gi, 'ইইই'],
+    [/\bRelevant\s+Field\b/gi, 'সংশ্লিষ্ট বিষয়ে'],
+    [/\bin\s+Accounting\b/gi, '(হিসাববিজ্ঞান)'],
+    [/\bin\s+Finance\b/gi, '(ফিন্যান্স)'],
+    [/\bin\s+Management\b/gi, '(ব্যবস্থাপনা)'],
+    [/\bin\s+Marketing\b/gi, '(মার্কেটিং)'],
+    [/\bin\s+English\b/gi, '(ইংরেজি)'],
+    [/\bin\s+Economics\b/gi, '(অর্থনীতি)'],
+    [/\bin\s+/gi, ' '],
+  ];
+
+  for (const [pattern, bn] of replacements) {
+    text = text.replace(pattern, bn);
+  }
+
+  return text.replace(/\s{2,}/g, ' ').trim();
+}

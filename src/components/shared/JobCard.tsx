@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { JobCircular } from '@/types';
 import { formatDateBn, formatGradeRange, toBanglaNumber } from '@/lib/utils';
+import { formatEducationBn } from '@/constants/educationBoards';
 
 interface JobCardProps {
   job: JobCircular;
@@ -115,7 +116,9 @@ export default function JobCard({ job, isExpanded, onTogglePositions }: JobCardP
             <GraduationCap className="w-3.5 h-3.5 text-slate-500 mt-0.5 flex-shrink-0" />
             <div className="min-w-0 break-words">
               <span className="font-bold text-slate-800">যোগ্যতা: </span>
-              <span className="text-slate-600">{job.minEducation || (job as any).eligibility?.education || job.positions?.[0]?.minEducation || 'বিজ্ঞপ্তি অনুসারে'}</span>
+              <span className="text-slate-600">
+                {formatEducationBn(job.minEducation || (job as any).eligibility?.education || job.positions?.[0]?.minEducation) || 'বিজ্ঞপ্তি অনুসারে'}
+              </span>
             </div>
           </div>
           <div className="flex items-start gap-2">
@@ -205,7 +208,7 @@ export default function JobCard({ job, isExpanded, onTogglePositions }: JobCardP
                           <GraduationCap className="w-3.5 h-3.5 text-emerald-700" /> যোগ্যতা:
                         </span>
                         <span className="text-slate-600 leading-relaxed font-medium">
-                          {pos.minEducation}
+                          {formatEducationBn(pos.minEducation)}
                         </span>
                       </div>
                     </div>
