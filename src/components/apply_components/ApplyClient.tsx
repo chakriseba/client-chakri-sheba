@@ -348,7 +348,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
       const gFee = overrideGovtFee !== undefined ? overrideGovtFee : baseGovtFee;
       const campaignId =
         raffleId !== undefined ? raffleId : availableOffers?.raffleCampaign?.id || undefined;
-      const res = await fetch('/api/discounts/validate', {
+      const res = await fetchWithAuth('/api/discounts/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1796,22 +1796,66 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                       )}
                     </div>
                     {!appliedCouponCode ? (
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={inputCouponCode}
-                          onChange={(e) => setInputCouponCode(e.target.value)}
-                          placeholder="কুপন কোড লিখুন"
-                          className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-slate-400"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleApplyCoupon}
-                          disabled={isValidatingCoupon || !inputCouponCode.trim()}
-                          className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-xs rounded-lg cursor-pointer"
-                        >
-                          {isValidatingCoupon ? '...' : 'প্রয়োগ'}
-                        </button>
+                      <div className="space-y-2">
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={inputCouponCode}
+                            onChange={(e) => setInputCouponCode(e.target.value)}
+                            placeholder="কুপন কোড লিখুন"
+                            className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-slate-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleApplyCoupon}
+                            disabled={isValidatingCoupon || !inputCouponCode.trim()}
+                            className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-xs rounded-lg cursor-pointer"
+                          >
+                            {isValidatingCoupon ? '...' : 'প্রয়োগ'}
+                          </button>
+                        </div>
+                        {availableOffers?.coupons &&
+                          availableOffers.coupons.filter(
+                            (c: any) =>
+                              c?.code &&
+                              (!c.expiresAt || new Date(c.expiresAt) > new Date()) &&
+                              (!c.usageLimit || Number(c.usedCount || 0) < Number(c.usageLimit)),
+                          ).length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              <span className="text-[10px] font-medium text-slate-500">সক্রিয় অফার:</span>
+                              {availableOffers.coupons
+                                .filter(
+                                  (c: any) =>
+                                    c?.code &&
+                                    (!c.expiresAt || new Date(c.expiresAt) > new Date()) &&
+                                    (!c.usageLimit || Number(c.usedCount || 0) < Number(c.usageLimit)),
+                                )
+                                .slice(0, 4)
+                                .map((c: any) => {
+                                  const isPct = String(c.discountType || '').toUpperCase() === 'PERCENTAGE';
+                                  const label = isPct
+                                    ? `${toBanglaNumber(Number(c.discountValue || 0))}% ছাড়`
+                                    : `৳${toBanglaNumber(Number(c.discountValue || 0))} ছাড়`;
+                                  return (
+                                    <button
+                                      key={c.id || c.code}
+                                      type="button"
+                                      disabled={isValidatingCoupon}
+                                      onClick={() => {
+                                        const code = String(c.code).trim().toUpperCase();
+                                        setInputCouponCode(code);
+                                        void validateDiscounts(code);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-dashed border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                      title={`কুপন ${c.code} প্রয়োগ করুন`}
+                                    >
+                                      <span className="font-mono">{String(c.code).toUpperCase()}</span>
+                                      <span className="text-emerald-700 font-normal">({label})</span>
+                                    </button>
+                                  );
+                                })}
+                            </div>
+                          )}
                       </div>
                     ) : (
                       <div className="p-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 flex justify-between">
