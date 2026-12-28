@@ -23,25 +23,37 @@ interface JobCardProps {
 }
 
 export default function JobCard({ job, isExpanded, onTogglePositions }: JobCardProps) {
+  const deadlineEval = CentralDeadlineEngine.evaluateDeadline(job);
   const isExpired = Boolean(
-    CentralDeadlineEngine.evaluateDeadline(job).isClosed ||
+    deadlineEval.isClosed ||
     (job as any).status === 'EXPIRED' ||
     (job as any).status === 'CLOSED' ||
-    (job.deadline && (job.deadline.includes('সমাপ্ত') || job.deadline.includes('শেষ')))
+    (job.deadline && /(সমাপ্ত|সময়\s*শেষ|সময়\s*শেষ|মেয়াদ\s*শেষ|মেয়াদ\s*শেষ|বন্ধ\s*হয়ে|বন্ধ\s*হয়ে|expired|closed)/i.test(job.deadline))
   );
-  const daysLeft = job.daysRemaining ?? Math.max(0, Math.ceil((new Date(job.deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
-  const isUrgent = !isExpired && daysLeft <= 3;
+  const parsedDeadlineMs = new Date(job.deadline).getTime();
+  const rawDaysLeft =
+    typeof job.daysRemaining === 'number' && Number.isFinite(job.daysRemaining)
+      ? job.daysRemaining
+      : Number.isFinite(deadlineEval.daysRemaining)
+        ? deadlineEval.daysRemaining
+        : Number.isFinite(parsedDeadlineMs)
+          ? Math.max(0, Math.ceil((parsedDeadlineMs - Date.now()) / (1000 * 60 * 60 * 24)))
+          : null;
+  const daysLeft = rawDaysLeft !== null && Number.isFinite(rawDaysLeft) ? Math.max(0, rawDaysLeft) : null;
+  const isUrgent = !isExpired && daysLeft !== null && daysLeft <= 3;
   const cleanFeeRange = job.feeRange
     ? String(job.feeRange).replace(/\u00A0/g, ' ').trim()
     : '';
+  const safeGovtFee = job.govtFee ?? (job as any).officialFee ?? 0;
+  const safeServiceFee = job.serviceFee ?? 50;
   const feeDisplay = toBanglaNumber(
     cleanFeeRange
       ? cleanFeeRange.includes('মোট') ||
         cleanFeeRange.includes('সার্ভিস চার্জ') ||
         cleanFeeRange.includes('+')
         ? cleanFeeRange
-        : `${cleanFeeRange} + ৳${job.serviceFee || 50}`
-      : `৳${job.govtFee || (job as any).officialFee || 200} + ৳${job.serviceFee || 50}`,
+        : `${cleanFeeRange} + ৳${safeServiceFee}`
+      : `৳${safeGovtFee} + ৳${safeServiceFee}`,
   );
   const safeGrade = formatGradeRange(job.grade, job.positions, '');
 
@@ -83,7 +95,11 @@ export default function JobCard({ job, isExpanded, onTogglePositions }: JobCardP
               : 'bg-emerald-50 text-emerald-800 border border-emerald-300'
           }`}>
             <Clock className="w-3 h-3" />
-            {toBanglaNumber(daysLeft)} দিন বাকি
+            {isExpired
+              ? 'আবেদনের সময় শেষ'
+              : daysLeft !== null
+                ? `${toBanglaNumber(daysLeft)} দিন বাকি`
+                : 'চলমান'}
           </span>
         </div>
 
@@ -92,7 +108,7 @@ export default function JobCard({ job, isExpanded, onTogglePositions }: JobCardP
           <p className="text-xs sm:text-sm font-semibold text-emerald-700 truncate mb-1">
             {job.organization}
           </p>
-          <Link href={`/jobs/${job.id}`} className="group-hover:text-emerald-700 transition-colors block">
+          <Link href={`/jobs/${encodeURIComponent(job.slug || job.id)}`} className="group-hover:text-emerald-700 transition-colors block">
             <h3 className="text-base sm:text-[17px] font-bold text-slate-900 leading-snug break-words">
               {job.title}
             </h3>
