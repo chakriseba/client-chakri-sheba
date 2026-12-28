@@ -1,15 +1,24 @@
 import React from 'react';
+import Link from 'next/link';
 import { Metadata } from 'next';
 import PolicyLayout, { PolicySection } from '@/components/shared/PolicyLayout';
+import { serverApi } from '@/lib/server-api';
 
 export const dynamic = 'force-dynamic';
+
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://job-portal.moshiur.pro').replace(/\/+$/, '');
 
 export const metadata: Metadata = {
   title: 'সম্পাদকীয় নীতিমালা (Editorial Policy) | চাকরি সেবা',
   description: 'চাকরি বিজ্ঞপ্তির সম্পাদকীয় মানদণ্ড, তথ্যের বস্তুনিষ্ঠতা ও ফ্যাক্ট-চেকিংয়ের প্রাতিষ্ঠানিক নির্দেশিকা।',
+  alternates: {
+    canonical: `${SITE_URL}/editorial-policy`,
+  },
 };
 
-export default function EditorialPolicyPage() {
+export default async function EditorialPolicyPage() {
+  const settings = await serverApi.getPlatformSettings();
+  const contactEmail = settings?.general?.contactEmail || settings?.general?.supportEmail || '';
   const sections: PolicySection[] = [
     {
       id: 'principles',
@@ -73,8 +82,13 @@ export default function EditorialPolicyPage() {
             সম্পাদকীয় বিষয়াদি, কোনো তথ্য বিষয়ক প্রশ্ন বা সার্কুলার নিয়ে সুনির্দিষ্ট পরামর্শ থাকলে সম্পাদকীয় টিমের সাথে যোগাযোগ করতে পারেন:
           </p>
           <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-1 font-mono text-xs text-slate-800">
-            <div><strong>সম্পাদকীয় ইমেইল:</strong> editorial@job-portal.moshiur.pro</div>
-            <div><strong>হেড অব রিসার্চ ও এডিটর:</strong> মুহাম্মদ রেজাউল করিম</div>
+            {contactEmail && <div><strong>সম্পাদকীয় ইমেইল:</strong> {contactEmail}</div>}
+            <div>
+              <strong>যোগাযোগ:</strong>{' '}
+              <Link href="/contact" className="text-emerald-700 underline font-sans font-semibold">
+                হেল্পডেস্কের মাধ্যমে বার্তা পাঠান
+              </Link>
+            </div>
             <div><strong>ঠিকানা:</strong> সম্পাদকীয় সেল, লেভেল ৪, সফটওয়্যার টেকনোলজি ভবন, পান্থপথ, ঢাকা।</div>
           </div>
         </>
