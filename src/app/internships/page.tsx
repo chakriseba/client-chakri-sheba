@@ -5,6 +5,15 @@ import JobListingView from '@/components/jobs_components/JobListingView';
 export const metadata: Metadata = {
   title: 'ইন্টার্নশিপ সার্কুলার ২০২৬ (Internships in Bangladesh) | চাকরি সেবা',
   description: 'ব্যাংক, করপোরেট প্রতিষ্ঠান ও গবেষণা সংস্থায় পেইড ইন্টার্নশিপ প্রোগ্রাম।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/internships' },
+  openGraph: {
+    title: 'ইন্টার্নশিপ সার্কুলার ২০২৬ (Internships in Bangladesh) | চাকরি সেবা',
+    description: 'ব্যাংক, করপোরেট প্রতিষ্ঠান ও গবেষণা সংস্থায় পেইড ইন্টার্নশিপ প্রোগ্রাম।',
+    url: 'https://job-portal.moshiur.pro/internships',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default function Page() {
