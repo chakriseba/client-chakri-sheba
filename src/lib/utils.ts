@@ -1,4 +1,5 @@
 import { BANGLA_MONTHS } from '@/constants/dates';
+import { BangladeshDateHelper } from '@/lib/feeds/timezone';
 
 const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 
@@ -59,12 +60,45 @@ export function formatCurrencyBDT(amount: number): string {
   return `৳${toBanglaNumber(clean.toLocaleString('en-US'))}`;
 }
 
+function parseFlexibleDateInput(input: string | Date): Date | null {
+  if (input instanceof Date) {
+    return Number.isNaN(input.getTime()) ? null : input;
+  }
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+  // Preserve full timestamp precision for ISO datetime strings
+  if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) {
+    const dt = new Date(raw);
+    if (!Number.isNaN(dt.getTime())) return dt;
+  }
+  const iso = BangladeshDateHelper.parseToIsoDate(raw);
+  if (iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    // Anchor date-only values at 06:00 UTC (12:00 BST) to prevent TZ boundary day shifts
+    return new Date(Date.UTC(y, m - 1, d, 6, 0, 0));
+  }
+  const enRaw = toEnDigits(raw);
+  const dmyDot = enRaw.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (dmyDot) {
+    const day = Number(dmyDot[1]);
+    const month = Number(dmyDot[2]);
+    const year = Number(dmyDot[3]);
+    const dt = new Date(Date.UTC(year, month - 1, day, 6, 0, 0));
+    if (dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day) {
+      return dt;
+    }
+    return null;
+  }
+  const fallback = new Date(enRaw);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
 export function formatDateBn(dateInput: string | Date): string {
-  const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
-  if (Number.isNaN(date.getTime())) return String(dateInput);
+  const date = parseFlexibleDateInput(dateInput);
+  if (!date) return String(dateInput);
   // Normalize to Asia/Dhaka (UTC+6) so SSR (UTC) and Client (BD) render identically without Hydration #418
   const bd = new Date(date.getTime() + 6 * 60 * 60 * 1000);
-  return `${toBanglaNumber(bd.getUTCDate())} ${BANGLA_MONTHS[bd.getUTCMonth()]} ${toBanglaNumber(bd.getUTCFullYear())}`;
+  return `${toBn(bd.getUTCDate())} ${BANGLA_MONTHS[bd.getUTCMonth()]} ${toBn(bd.getUTCFullYear())}`;
 }
 
 export function formatSafeDateBn(
@@ -73,8 +107,8 @@ export function formatSafeDateBn(
   fallback = 'সাম্প্রতিক'
 ): string {
   if (!raw) return fallback;
-  const parsed = raw instanceof Date ? raw : new Date(raw);
-  if (Number.isNaN(parsed.getTime())) return typeof raw === 'string' ? raw : fallback;
+  const parsed = parseFlexibleDateInput(raw);
+  if (!parsed) return typeof raw === 'string' ? raw : fallback;
   return parsed.toLocaleDateString('bn-BD', {
     timeZone: 'Asia/Dhaka',
     year: 'numeric',
@@ -96,10 +130,5 @@ export function isValidBdPhone(raw: string): boolean {
 }
 
 export function getAuthHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {};
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('cs_access_token') || localStorage.getItem('accessToken');
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-  }
-  return headers;
+  return { 'Content-Type': 'application/json' };
 }
