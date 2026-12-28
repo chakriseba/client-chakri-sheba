@@ -205,8 +205,8 @@ export const PRESET_PAGE_TEMPLATES: PageTemplate[] = [
         subtitle: 'আবেদন সংক্রান্ত সমস্যা, পরামর্শ বা যেকোনো প্রশ্নের জন্য সরাসরি যোগাযোগ করুন।',
         content: {
           badge: '২৪/৭ কাস্টমার সাপোর্ট',
-          ctaText: 'হোয়াটসঅ্যাপে চ্যাট করুন',
-          ctaUrl: 'https://wa.me/8801774366643'
+          ctaText: 'যোগাযোগ ফর্মে যান',
+          ctaUrl: '/contact'
         },
         style: {
           backgroundColor: '#0f172a',
@@ -224,9 +224,9 @@ export const PRESET_PAGE_TEMPLATES: PageTemplate[] = [
         subtitle: 'নিচের যেকোনো মাধ্যমে আমাদের সাথে যুক্ত হতে পারেন',
         content: {
           items: [
-            { title: 'মোবাইল হেল্পলাইন', desc: '+৮৮০ ১৭৭৪৩ ৬৬৬৪৩ (সকাল ৯টা - রাত ১০টা)' },
-            { title: 'অফিসিয়াল ইমেইল', desc: 'support@moshiur.pro' },
-            { title: 'প্রধান কার্যালয়', desc: 'লেভেল ৪, কারওয়ান বাজার, ঢাকা - ১২১৫, বাংলাদেশ।' }
+            { title: 'মোবাইল হেল্পলাইন', desc: 'অ্যাডমিন প্যানেল থেকে হেল্পলাইন নম্বর সেট করুন' },
+            { title: 'অফিসিয়াল ইমেইল', desc: 'অ্যাডমিন প্যানেল থেকে সাপোর্ট ইমেইল সেট করুন' },
+            { title: 'প্রধান কার্যালয়', desc: 'ঢাকা, বাংলাদেশ' }
           ]
         },
         style: {
