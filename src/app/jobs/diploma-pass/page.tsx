@@ -8,6 +8,15 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: 'ডিপ্লোমা ইঞ্জিনিয়ারিং সরকারি চাকরি ২০২৬ (Diploma Jobs) | চাকরি সেবা',
   description: 'পলিটেকনিক ইনস্টিটিউট হতে ডিপ্লোমা ইন ইঞ্জিনিয়ারিং পাস প্রার্থীদের ১০ম গ্রেডের উপ-সহকারী প্রকৌশলী নিয়োগ।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/jobs/diploma-pass' },
+  openGraph: {
+    title: 'ডিপ্লোমা ইঞ্জিনিয়ারিং সরকারি চাকরি ২০২৬ (Diploma Jobs) | চাকরি সেবা',
+    description: 'পলিটেকনিক ইনস্টিটিউট হতে ডিপ্লোমা ইন ইঞ্জিনিয়ারিং পাস প্রার্থীদের ১০ম গ্রেডের উপ-সহকারী প্রকৌশলী নিয়োগ।',
+    url: 'https://job-portal.moshiur.pro/jobs/diploma-pass',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default async function Page() {
