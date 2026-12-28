@@ -23,6 +23,22 @@ import {
 } from 'lucide-react';
 import { ExamResultItem } from '@/types/exams.types';
 import { useExamResource } from '@/hooks/usePlatformQueries';
+import { formatSafeDateBn, toEnDigits } from '@/lib/utils';
+
+const sanitizeSafeUrl = (raw?: string | null): string | undefined => {
+  const val = String(raw || '').trim();
+  if (!val || val === '#') return undefined;
+  if (val.startsWith('/') && !val.startsWith('//')) return val;
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+};
 
 interface ExamResultsClientProps {
   defaultTypeFilter?: 'all' | 'written' | 'preliminary' | 'final';
@@ -54,14 +70,10 @@ export default function ExamResultsClient({
               : stageRaw === 'final'
                 ? 'চূড়ান্ত ফলাফল'
                 : 'লিখিত ফলাফল',
-          publishedDate: r.publishedAt
-            ? new Date(r.publishedAt).toLocaleDateString('bn-BD')
-            : r.createdAt
-              ? new Date(r.createdAt).toLocaleDateString('bn-BD')
-              : '',
+          publishedDate: formatSafeDateBn(r.publishedAt || r.createdAt, false, ''),
           passedCount: rolls.length,
           passedRolls: rolls,
-          pdfUrl: r.pdfUrl || '#',
+          pdfUrl: sanitizeSafeUrl(r.pdfUrl),
           nextStepNotice: r.summary || 'পরবর্তী ধাপের জন্য অফিসিয়াল নোটিশ অনুসরণ করুন।',
           jobId: r.jobId || r.job?.id,
         } as ExamResultItem;
@@ -105,24 +117,27 @@ export default function ExamResultsClient({
   // Handle Roll Check
   const handleCheckRoll = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanRoll = checkerRoll.trim();
-    if (!cleanRoll) return;
+    const rawCleanRoll = checkerRoll.trim();
+    const normalizedRoll = toEnDigits(rawCleanRoll).trim();
+    if (!normalizedRoll) return;
 
     const exam = results.find(r => r.id === effectiveCheckerExamId);
     if (!exam) return;
 
-    const isPassed = exam.passedRolls.includes(cleanRoll);
+    const isPassed = exam.passedRolls.some(
+      (roll) => toEnDigits(roll).trim() === normalizedRoll
+    );
 
     if (isPassed) {
       setCheckerResult({
         status: 'passed',
-        message: `অভিনন্দন! আপনার রোল নম্বরটি (${cleanRoll}) উত্তীর্ণদের মেধা তালিকায় রয়েছে!`,
+        message: `অভিনন্দন! আপনার রোল নম্বরটি (${rawCleanRoll}) উত্তীর্ণদের মেধা তালিকায় রয়েছে!`,
         details: exam.nextStepNotice || 'পরবর্তী ধাপের জন্য অফিসিয়াল নোটিশ লক্ষ্য রাখুন।'
       });
     } else {
       setCheckerResult({
         status: 'failed',
-        message: `দুঃখিত! রোল নম্বরটি (${cleanRoll}) এই মেধা তালিকায় পাওয়া যায়নি।`,
+        message: `দুঃখিত! রোল নম্বরটি (${rawCleanRoll}) এই মেধা তালিকায় পাওয়া যায়নি।`,
         details: 'অনুগ্রহ করে রোল নম্বর সঠিকভাবে লিখেছেন কিনা তা নিশ্চিত করুন অথবা অফিসিয়াল পিডিএফ গেজেট ডাউনলোড করে চেক করুন।'
       });
     }
@@ -199,7 +214,7 @@ export default function ExamResultsClient({
               পরীক্ষা বাছাই করুন *
             </label>
             <CustomSelect
-              value={checkerExamId}
+              value={effectiveCheckerExamId}
               onChange={(val) => {
                 setCheckerExamId(val);
                 setCheckerResult(null);
