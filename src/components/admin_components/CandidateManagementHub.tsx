@@ -53,7 +53,7 @@ import {
 } from 'lucide-react';
 import { CandidateProfile, ApplicationRequest, CandidateDocument } from '@/types';
 import { BD_DIVISIONS_EN, CANDIDATE_QUOTA_OPTIONS } from '@/constants';
-import { getAdminHeaders, fetchAdmin } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { CustomSelect } from '@/components/ui/Select';
 import { toBanglaNumber } from '@/lib/utils';
 
@@ -173,6 +173,10 @@ export default function CandidateManagementHub({
       setCreateCandidateError('প্রার্থীর পূর্ণ নাম আবশ্যক');
       return;
     }
+    if (!createForm.email.trim()) {
+      setCreateCandidateError('প্রার্থীর ইমেইল অ্যাড্রেস আবশ্যক');
+      return;
+    }
     const cleanPhone = createForm.phone.replace(/[^0-9]/g, '');
     if (cleanPhone.length < 11) {
       setCreateCandidateError('সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন');
@@ -180,10 +184,8 @@ export default function CandidateManagementHub({
     }
     setIsCreatingCandidate(true);
     try {
-      const res = await fetch('/api/admin/candidates', {
+      const res = await fetchAdmin('/api/admin/candidates', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify(createForm)
       });
       const data = await res.json();
@@ -206,10 +208,8 @@ export default function CandidateManagementHub({
       return;
     }
     try {
-      const res = await fetch(`/api/admin/candidates/${candidate.id}`, {
+      const res = await fetchAdmin(`/api/admin/candidates/${candidate.id}`, {
         method: 'DELETE',
-        headers: getAdminHeaders(),
-        credentials: 'include'
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -234,17 +234,22 @@ export default function CandidateManagementHub({
     }
     const newBalance = Math.max(0, current + delta);
     try {
-      const res = await fetch(`/api/admin/candidates/${candidate.id}`, {
+      const res = await fetchAdmin(`/api/admin/candidates/${candidate.id}`, {
         method: 'PATCH',
-        headers: getAdminHeaders(),
-        credentials: 'include',
-        body: JSON.stringify({ walletBalance: newBalance, reason: `অ্যাডমিন ওয়ালেট এডজাস্টমেন্ট (${delta >= 0 ? '+' : ''}${delta} ৳)` })
+        body: JSON.stringify({
+          walletAdjustment: delta,
+          reason: `অ্যাডমিন ওয়ালেট এডজাস্টমেন্ট (${delta >= 0 ? '+' : ''}${delta} ৳)`
+        })
       });
       if (res.ok) {
-        candidate.walletBalance = newBalance;
-        setActionFeedback(`"${candidate.name}" এর ওয়ালেট ব্যালেন্স সফলভাবে আপডেট হয়েছে: ৳${newBalance}`);
+        const data = await res.json().catch(() => ({}));
+        const updatedBalance = data?.candidate?.walletBalance ?? newBalance;
+        setActionFeedback(`"${candidate.name}" এর ওয়ালেট ব্যালেন্স সফলভাবে আপডেট হয়েছে: ৳${updatedBalance}`);
         setTimeout(() => setActionFeedback(null), 3500);
         if (onRefreshCandidates) onRefreshCandidates();
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        showAlert(errData.error || errData.message || 'ওয়ালেট ব্যালেন্স আপডেট ব্যর্থ হয়েছে');
       }
     } catch {
       showAlert('ওয়ালেট ব্যালেন্স আপডেট ব্যর্থ হয়েছে');
@@ -318,28 +323,31 @@ export default function CandidateManagementHub({
 
   // Export filtered candidates to CSV
   const handleExportCsv = () => {
+    const csvEscape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const headers = ['ID', 'Name (EN)', 'Name (BN)', 'Phone', 'Email', 'District', 'NID', 'Quota', 'Wallet (BDT)', 'Status'];
     const rows = filteredCandidates.map(c => [
-      c.id,
-      `"${c.name || ''}"`,
-      `"${c.nameBn || ''}"`,
-      `"${c.phone || ''}"`,
-      `"${c.email || ''}"`,
-      `"${c.district || 'ঢাকা'}"`,
-      `"${c.nid || ''}"`,
-      `"${c.quota || 'none'}"`,
-      c.walletBalance || 0,
-      c.accountStatus || 'active'
+      csvEscape(c.id),
+      csvEscape(c.name || ''),
+      csvEscape(c.nameBn || ''),
+      csvEscape(c.phone || ''),
+      csvEscape(c.email || ''),
+      csvEscape(c.district || ''),
+      csvEscape(c.nid || ''),
+      csvEscape(c.quota || 'none'),
+      csvEscape(c.walletBalance || 0),
+      csvEscape(c.accountStatus || 'active')
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = '\uFEFF' + [headers.map(csvEscape).join(','), ...rows.map(r => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `chakrisheba_candidates_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('href', url);
+    link.setAttribute('download', `job_portal_candidates_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // Toggle Verification Badge
@@ -537,9 +545,8 @@ export default function CandidateManagementHub({
   // Handle 1-Click Candidate Impersonation
   const handleImpersonateCandidate = async (candidateId: string) => {
     try {
-      const res = await fetch('/api/admin/impersonate', {
+      const res = await fetchAdmin('/api/admin/impersonate', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ candidateId })
       });
       const data = await res.json();
@@ -2262,9 +2269,10 @@ export default function CandidateManagementHub({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">ইমেইল অ্যাড্রেস</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">ইমেইল অ্যাড্রেস *</label>
                   <input
                     type="email"
+                    required
                     value={createForm.email}
                     onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
                     placeholder="rahim@gmail.com"
@@ -2273,12 +2281,12 @@ export default function CandidateManagementHub({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">পাসওয়ার্ড (ডিফল্ট: 123456)</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">পাসওয়ার্ড (খালি রাখলে র‍্যান্ডম পাসওয়ার্ড তৈরি হবে)</label>
                   <input
                     type="text"
                     value={createForm.password}
                     onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-                    placeholder="123456"
+                    placeholder="ন্যূনতম ৬ অক্ষর (ঐচ্ছিক)"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
