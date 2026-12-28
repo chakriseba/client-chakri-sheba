@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useCmsContentDetail } from '@/hooks/usePlatformQueries';
 import { BlogPostItem } from '@/types/preparation.types';
+import { formatSafeDateBn } from '@/lib/utils';
 
 interface SingleBlogClientProps {
   slug: string;
@@ -39,9 +40,9 @@ export default function SingleBlogClient({ slug }: SingleBlogClientProps) {
       categorySlug: (rawPost.category || 'career').toLowerCase(),
       author: rawPost.author || 'চাকরি সেবা এডিটোরিয়াল',
       authorRole: 'এডিটোরিয়াল টিম',
-      date: rawPost.publishedAt ? new Date(rawPost.publishedAt).toLocaleDateString('bn-BD') : '',
+      date: formatSafeDateBn(rawPost.publishedAt, false, ''),
       readTime: rawPost.readTime || '৫ মিনিট',
-      viewsCount: 0,
+      viewsCount: Number(rawPost.viewsCount ?? rawPost.views ?? 0),
       coverGradient: 'from-emerald-800 to-teal-900',
       sections: paragraphs.length > 0 ? [{ heading: rawPost.title || 'বিস্তারিত', paragraphs }] : [],
       relatedSlugs: [],
@@ -110,11 +111,15 @@ export default function SingleBlogClient({ slug }: SingleBlogClientProps) {
                 <Clock className="w-3.5 h-3.5" />
                 <span>{post.readTime} পাঠ</span>
               </span>
-              <span>•</span>
-              <span className="flex items-center gap-1">
-                <Eye className="w-3.5 h-3.5" />
-                <span>{toBn(post.viewsCount)} বার পঠিত</span>
-              </span>
+              {post.viewsCount > 0 && (
+                <>
+                  <span>•</span>
+                  <span className="flex items-center gap-1">
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{toBn(post.viewsCount)} বার পঠিত</span>
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -190,22 +195,6 @@ export default function SingleBlogClient({ slug }: SingleBlogClientProps) {
           </div>
 
           <div className="flex flex-wrap gap-2 text-xs">
-            {post.relatedSlugs.map((rSlug) => {
-              const rPost = null as BlogPostItem | null;
-              if (!rPost) return null;
-              return (
-                <Link
-                  key={rSlug}
-                  href={`/blog/${rSlug}`}
-                  className="px-3.5 py-2 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-xl font-bold text-slate-700 hover:text-emerald-800 transition-all flex items-center gap-1.5"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>{rPost.title.substring(0, 32)}...</span>
-                  <ArrowRight className="w-3 h-3 text-slate-400" />
-                </Link>
-              );
-            })}
-
             <Link
               href="/blog"
               className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold transition-all ml-auto inline-flex items-center gap-1"
