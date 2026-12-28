@@ -7,6 +7,18 @@ interface SeamlessPdfAsImagesProps {
   alt?: string;
 }
 
+function isSafePdfUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 export default function SeamlessPdfAsImages({ src, alt = 'নিয়োগ বিজ্ঞপ্তি' }: SeamlessPdfAsImagesProps) {
   const [pageImages, setPageImages] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -15,19 +27,20 @@ export default function SeamlessPdfAsImages({ src, alt = 'নিয়োগ বি
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
-    if (!src) {
+    if (!src || !isSafePdfUrl(src)) {
       setLoading(false);
+      if (src) setFailed(true);
       return;
     }
     let cancelled = false;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
 
     const renderPdfToImages = async () => {
       setLoading(true);
       setFailed(false);
       setPageImages([]);
       setCanIframeFallback(false);
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 12000);
       try {
         const pdfjsLib = await import('pdfjs-dist');
         pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
@@ -38,10 +51,11 @@ export default function SeamlessPdfAsImages({ src, alt = 'নিয়োগ বি
           credentials: 'include',
           signal: controller.signal,
         });
-        if (!streamRes.ok && src.startsWith('/')) {
+        if (!streamRes.ok && src.startsWith('/') && !src.startsWith('//')) {
           streamRes = await fetch(src, { credentials: 'include', signal: controller.signal });
         }
         clearTimeout(timeout);
+        if (cancelled) return;
         if (!streamRes.ok) {
           console.warn('SeamlessPdfAsImages: PDF stream unavailable', streamRes.status);
           if (!cancelled) {
@@ -55,6 +69,7 @@ export default function SeamlessPdfAsImages({ src, alt = 'নিয়োগ বি
           setCanIframeFallback(true);
         }
         const pdfBytes = await streamRes.arrayBuffer();
+        if (cancelled) return;
 
         const loadingTask = pdfjsLib.getDocument({
           data: pdfBytes,
@@ -88,11 +103,12 @@ export default function SeamlessPdfAsImages({ src, alt = 'নিয়োগ বি
         }
       } catch (err) {
         clearTimeout(timeout);
-        console.warn('SeamlessPdfAsImages render fallback:', err);
         if (!cancelled) {
+          console.warn('SeamlessPdfAsImages render fallback:', err);
           setFailed(true);
         }
       } finally {
+        clearTimeout(timeout);
         if (!cancelled) {
           setLoading(false);
         }
@@ -102,6 +118,8 @@ export default function SeamlessPdfAsImages({ src, alt = 'নিয়োগ বি
     renderPdfToImages();
     return () => {
       cancelled = true;
+      clearTimeout(timeout);
+      controller.abort();
     };
   }, [src, retryCount]);
 
@@ -115,12 +133,16 @@ export default function SeamlessPdfAsImages({ src, alt = 'নিয়োগ বি
 
   if (failed || pageImages.length === 0) {
     if (!src) return null;
-    const sameOriginStreamUrl = src.startsWith('/api/') || src.startsWith('/uploads/')
-      ? src
-      : `/api/jobs/media-stream?b=${encodeURIComponent(typeof window !== 'undefined' ? btoa(unescape(encodeURIComponent(src))) : '')}`;
+    const safeSrc = isSafePdfUrl(src) ? src.trim() : null;
+    const sameOriginStreamUrl =
+      safeSrc && (safeSrc.startsWith('/api/') || safeSrc.startsWith('/uploads/'))
+        ? safeSrc
+        : safeSrc
+        ? `/api/jobs/media-stream?b=${encodeURIComponent(typeof window !== 'undefined' ? btoa(unescape(encodeURIComponent(safeSrc))) : '')}`
+        : null;
     return (
       <div className="my-3 space-y-3">
-        {canIframeFallback ? (
+        {canIframeFallback && sameOriginStreamUrl ? (
           <div className="w-full rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
             <iframe
               src={sameOriginStreamUrl}
@@ -148,14 +170,16 @@ export default function SeamlessPdfAsImages({ src, alt = 'নিয়োগ বি
             >
               পুনরায় লোড করুন
             </button>
-            <a
-              href={src}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors"
-            >
-              PDF দেখুন / ডাউনলোড
-            </a>
+            {safeSrc && (
+              <a
+                href={safeSrc}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors"
+              >
+                PDF দেখুন / ডাউনলোড
+              </a>
+            )}
           </div>
         </div>
       </div>
