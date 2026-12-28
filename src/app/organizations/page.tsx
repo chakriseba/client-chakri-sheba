@@ -73,8 +73,10 @@ export default async function OrganizationsPage() {
 
   // 1. Register from DB organizations (managed in Admin Panel)
   for (const org of allOrganizations) {
-    register(org.nameBn || org.name, org.logoUrl, org.type || 'সরকারি চাকরি', org.type, org.websiteUrl, org.slug);
-    const item = orgMap.get((org.nameBn || org.name).trim().toLowerCase());
+    const rawOrgName = org.nameBn || org.name;
+    if (!rawOrgName || !rawOrgName.trim()) continue;
+    register(rawOrgName, org.logoUrl, org.type || 'সরকারি চাকরি', org.type, org.websiteUrl, org.slug);
+    const item = orgMap.get(rawOrgName.trim().toLowerCase());
     if (item && typeof org.activeJobsCount === 'number') {
       item.activeJobsCount = org.activeJobsCount;
       item.totalVacancies = org.totalVacancies || 0;
