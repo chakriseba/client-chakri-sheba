@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { isValidBdPhone, normalizeBdPhone } from '@/lib/utils';
+import { isValidBdPhone, normalizeBdPhone, toEnDigits } from '@/lib/utils';
 import { 
   Briefcase, 
   UserCheck, 
@@ -151,12 +151,19 @@ function LoginForm() {
 
   const [activeTab, setActiveTab] = useState<'login' | 'register'>(defaultTab as 'login' | 'register');
 
-  // Forward legacy admin tab requests directly to dedicated admin portal
+  // Forward legacy admin tab requests directly to dedicated admin portal and sync tab with query
   React.useEffect(() => {
-    if (searchParams.get('tab') === 'admin') {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'admin') {
       if (typeof window !== 'undefined') {
         window.location.replace('/admin');
       }
+      return;
+    }
+    if (tabParam === 'register') {
+      setActiveTab('register');
+    } else if (tabParam === 'login') {
+      setActiveTab('login');
     }
   }, [searchParams]);
 
@@ -184,7 +191,6 @@ function LoginForm() {
 
   // Register Form States (Email Required, Phone Optional)
   const [regName, setRegName] = useState('');
-  const [regNameBn, setRegNameBn] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regDistrict, setRegDistrict] = useState('ঢাকা');
@@ -346,7 +352,7 @@ function LoginForm() {
     try {
       const data = await loginService.register({
         name: regName.trim(),
-        nameBn: regNameBn.trim() || regName.trim(),
+        nameBn: regName.trim(),
         email: regEmail.trim().toLowerCase(),
         phone: cleanRegPhone || undefined,
         district: regDistrict,
@@ -804,6 +810,7 @@ function LoginForm() {
           <div className="bg-white max-w-sm w-full rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-200 relative">
             
             <button
+              type="button"
               onClick={() => setShowForgotModal(false)}
               className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100"
             >
@@ -902,7 +909,7 @@ function LoginForm() {
                     maxLength={6}
                     required
                     value={forgotOtp}
-                    onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) => setForgotOtp(toEnDigits(e.target.value).replace(/\D/g, ''))}
                     placeholder="••••••"
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-center text-sm font-black font-mono tracking-widest text-slate-900 focus:ring-2 focus:ring-slate-400/20 focus:outline-none"
                   />
