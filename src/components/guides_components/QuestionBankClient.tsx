@@ -68,6 +68,23 @@ const CURATED_FALLBACK_QUESTIONS: QuestionBankItem[] = [
   },
 ];
 
+function inferExamCategory(q: any): QuestionBankItem['examCategory'] | 'govt' {
+  const explicit = String(q.examCategory || '').toLowerCase().trim();
+  if (['bcs', 'bank', 'primary', 'railway', 'ntrca'].includes(explicit)) {
+    return explicit as QuestionBankItem['examCategory'];
+  }
+  const haystack = [q.organization, q.examName, q.category, q.title, q.question]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  if (/bcs|বিসিএস|bpsc|বিপিএসসি|সরকারি কর্ম কমিশন/.test(haystack)) return 'bcs';
+  if (/bank|ব্যাংক|সমন্বিত ব্যাংক|বাংলাদেশ ব্যাংক/.test(haystack)) return 'bank';
+  if (/primary|প্রাথমিক|dpe|সহকারী শিক্ষক/.test(haystack)) return 'primary';
+  if (/railway|রেলওয়ে|রেলওয়ে|বাংলাদেশ রেল/.test(haystack)) return 'railway';
+  if (/ntrca|নিবন্ধন|শিক্ষক নিবন্ধন/.test(haystack)) return 'ntrca';
+  return 'govt';
+}
+
 export default function QuestionBankClient() {
   const { data: rawQuestions = [] } = useExamResource<any>('questions');
   const questions: QuestionBankItem[] = useMemo(
@@ -80,8 +97,8 @@ export default function QuestionBankClient() {
             correctIndex: Number(q.correctIndex ?? 0),
             explanation: q.explanation || '',
             subject: q.category || 'সাধারণ জ্ঞান',
-            examCategory: 'govt' as any,
-            examName: q.organization || 'সরকারি নিয়োগ পরীক্ষা',
+            examCategory: inferExamCategory(q) as any,
+            examName: q.organization || q.examName || 'সরকারি নিয়োগ পরীক্ষা',
             year: q.examYear ? String(q.examYear) : '',
           } as QuestionBankItem))
         : CURATED_FALLBACK_QUESTIONS;
@@ -94,33 +111,29 @@ export default function QuestionBankClient() {
       id: 'qs-bcs-prelim',
       title: 'বিসিএস প্রিলিমিনারি (১০ম–৪৬তম) সাজেশন ও লাইভ MCQ সেট',
       year: '২০২৪–২৫',
-      fileSize: 'ইন্টারেক্টিভ',
-      downloads: 4280,
-      pdfUrl: '/mcq',
+      typeLabel: 'ইন্টারেক্টিভ টেস্ট',
+      href: '/mcq',
     },
     {
       id: 'qs-primary-teacher',
       title: 'প্রাথমিক সহকারী শিক্ষক নিয়োগ বিগত প্রশ্ন ও সমাধান গাইড',
       year: '২০২৪',
-      fileSize: 'স্টাডি সেট',
-      downloads: 3650,
-      pdfUrl: '/career-guides/primary-teacher-exam-guide',
+      typeLabel: 'স্টাডি গাইড',
+      href: '/career-guides/primary-teacher-exam-guide',
     },
     {
       id: 'qs-bank-officer',
       title: 'সমন্বিত ব্যাংক অফিসার (SO/Officer) ম্যাথ ও ইংরেজি স্টাডি সেট',
       year: '২০২৪',
-      fileSize: 'স্টাডি সেট',
-      downloads: 2910,
-      pdfUrl: '/career-guides/bank-job-math-english-strategy',
+      typeLabel: 'স্টাডি গাইড',
+      href: '/career-guides/bank-job-math-english-strategy',
     },
     {
       id: 'qs-ntrca-guide',
       title: 'NTRCA শিক্ষক নিবন্ধন প্রিলিমিনারি ও লিখিত প্রস্তুতি গাইড',
       year: '২০২৫',
-      fileSize: 'স্টাডি সেট',
-      downloads: 2140,
-      pdfUrl: '/career-guides/ntrca-preparation-guide',
+      typeLabel: 'স্টাডি গাইড',
+      href: '/career-guides/ntrca-preparation-guide',
     },
   ];
   const [searchQuery, setSearchQuery] = useState('');
@@ -192,7 +205,7 @@ export default function QuestionBankClient() {
               <span className="text-2xl font-black text-amber-300 block font-mono">
                 {toBn(initialQuestionSets.length)}টি
               </span>
-              <span className="text-xs text-slate-300 font-bold">পূর্ণাঙ্গ PDF সেট</span>
+              <span className="text-xs text-slate-300 font-bold">স্টাডি ও অনুশীলন সেট</span>
             </div>
           </div>
         </div>
@@ -222,7 +235,9 @@ export default function QuestionBankClient() {
               { id: 'bcs', label: 'বিসিএস (BCS)' },
               { id: 'bank', label: 'ব্যাংক নিয়োগ (Bank)' },
               { id: 'primary', label: 'প্রাথমিক শিক্ষক (DPE)' },
-              { id: 'railway', label: 'রেলওয়ে (Railway)' }
+              { id: 'railway', label: 'রেলওয়ে (Railway)' },
+              { id: 'ntrca', label: 'NTRCA' },
+              { id: 'govt', label: 'অন্যান্য সরকারি' }
             ].map(cat => (
               <button
                 key={cat.id}
@@ -382,15 +397,15 @@ export default function QuestionBankClient() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
           <div>
             <h3 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
-              <Download className="w-5 h-5 text-emerald-700" />
-              <span>বিগত বছরের সম্পূর্ণ প্রশ্নপত্র ও সলিউশন ডাউনলোড (PDF Archive)</span>
+              <BookOpen className="w-5 h-5 text-emerald-700" />
+              <span>বিগত বছরের প্রশ্ন অনুশীলন ও প্রস্তুতি গাইড সেট</span>
             </h3>
             <p className="text-xs text-slate-500">
-              অফলাইনে প্রিন্ট করে অনুশীলনের জন্য সম্পূর্ণ প্রশ্নব্যাংক বিনামূল্যে সংগ্রহ করুন
+              পরীক্ষাভিত্তিক প্রস্তুতি নিতে সংশ্লিষ্ট গাইড ও ইন্টারেক্টিভ MCQ সেটগুলো অনুসরণ করুন
             </p>
           </div>
           <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 self-start sm:self-auto">
-            ১০০% ফ্রি ডাউনলোড
+            বিনামূল্যে অনুশীলন
           </span>
         </div>
 
@@ -405,19 +420,16 @@ export default function QuestionBankClient() {
                   <span className="bg-emerald-100 text-emerald-900 font-bold px-2 py-0.5 rounded">
                     সাল: {qs.year}
                   </span>
-                  <span className="text-slate-400 font-mono">সাইজ: {qs.fileSize}</span>
+                  <span className="text-slate-500 font-semibold">{qs.typeLabel}</span>
                 </div>
                 <h4 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
                   {qs.title}
                 </h4>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 text-xs">
-                <span className="text-[11px] text-slate-500 font-medium inline-flex items-center gap-1">
-                  <Download className="w-3 h-3 text-emerald-600" /> {toBn(qs.downloads.toLocaleString())} বার ডাউনলোড
-                </span>
+              <div className="flex items-center justify-end pt-2 border-t border-slate-200/60 text-xs">
                 <Link
-                  href={qs.pdfUrl}
+                  href={qs.href}
                   className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
