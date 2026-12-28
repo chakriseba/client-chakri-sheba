@@ -23,7 +23,7 @@ import {
   ChevronLeft,
   Briefcase
 } from 'lucide-react';
-import { storage } from '@/lib/store';
+import { storage, parseFlexibleDate } from '@/lib/store';
 import { fetchWithAuth } from '@/lib/axios';
 import { formatSafeDateBn, toBanglaNumber } from '@/lib/utils';
 import { useCandidateCalendar } from '@/hooks/usePlatformQueries';
@@ -172,7 +172,8 @@ export default function DashboardOverview() {
     return serverEvents
       .filter((ev: any) => ev.type !== 'deadline')
       .map((ev: any) => {
-        const examDate = new Date(ev.date);
+        const examDate = parseFlexibleDate(ev.date);
+        if (!examDate) return null;
         return {
           id: ev.id,
           jobTitle: ev.title,
@@ -181,7 +182,7 @@ export default function DashboardOverview() {
           dateObj: examDate
         };
       })
-      .filter((item: any) => !Number.isNaN(item.dateObj.getTime()) && item.dateObj.getTime() >= now - 86400000)
+      .filter((item: any): item is NonNullable<typeof item> => Boolean(item) && item.dateObj.getTime() >= now - 86400000)
       .sort((a: any, b: any) => a.dateObj.getTime() - b.dateObj.getTime());
   }, [liveCalendar]);
 
@@ -522,7 +523,9 @@ export default function DashboardOverview() {
                     </div>
                     <p className="text-slate-700 line-clamp-1 font-semibold">{job.title}</p>
                     <div className="pt-1.5 flex items-center justify-between border-t border-rose-100/70">
-                      <span className="text-[11px] text-slate-500 font-medium">ফি: ৳{toBanglaNumber(job.govtFee)}</span>
+                      <span className="text-[11px] text-slate-500 font-medium">
+                        ফি: {job.govtFee !== undefined && job.govtFee !== null && String(job.govtFee).trim() !== '' ? `৳${toBanglaNumber(job.govtFee)}` : 'বিজ্ঞপ্তি অনুযায়ী'}
+                      </span>
                       <div className="flex items-center gap-2">
                         <Link href={`/jobs/${job.slug || job.id}`} className="text-slate-600 hover:text-slate-900 font-bold text-[11px]">
                           বিস্তারিত
