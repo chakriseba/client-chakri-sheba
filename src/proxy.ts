@@ -145,8 +145,13 @@ function getCandidateBackendUrls(request: NextRequest): string[] {
     urls.push('http://127.0.0.1:5050');
   }
 
-  if (process.env.VERCEL === '1' && !urls.includes('https://api.job-portal.moshiur.pro')) {
-    urls.push('https://api.job-portal.moshiur.pro');
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+  if (siteUrl && !urls.includes(siteUrl)) {
+    urls.push(siteUrl);
+  }
+
+  if (process.env.NODE_ENV === 'production' && !urls.includes('https://job-portal.moshiur.pro')) {
+    urls.push('https://job-portal.moshiur.pro');
   }
 
   const origin = request.nextUrl.origin.replace(/\/+$/, '');
@@ -191,33 +196,47 @@ function extractSetCookies(headers: Headers): string[] {
   return combined.split(/,(?=\s*[^;=]+=)/).map((c) => c.trim()).filter(Boolean);
 }
 
-async function fetchAuthStatus(request: NextRequest) {
+async function fetchAuthStatus(request: NextRequest, scope: 'user' | 'admin' = 'user') {
   const cookieHeader = request.headers.get('cookie') || '';
-  if (!cookieHeader.includes('accessToken') && !cookieHeader.includes('cs_access_token') && !cookieHeader.includes('refreshToken') && !cookieHeader.includes('cs_refresh_token')) {
+  const hasRelevantCookie =
+    scope === 'admin'
+      ? cookieHeader.includes('cs_admin_access_token') || cookieHeader.includes('cs_admin_refresh_token')
+      : cookieHeader.includes('accessToken') ||
+        cookieHeader.includes('cs_access_token') ||
+        cookieHeader.includes('refreshToken') ||
+        cookieHeader.includes('cs_refresh_token');
+
+  if (!hasRelevantCookie) {
     return { authenticated: false as const };
   }
 
+  const mePath = scope === 'admin' ? '/api/admin/auth/me' : '/api/auth/me';
+  const refreshPath = scope === 'admin' ? '/api/admin/auth/refresh-token' : '/api/auth/refresh-token';
+
   try {
-    const response = await fetchBackend(request, '/api/auth/me', {
+    const response = await fetchBackend(request, mePath, {
       method: 'GET',
       headers: { Cookie: cookieHeader },
       cache: 'no-store',
     });
 
     if (!response.ok) {
-      const refreshResponse = await fetchBackend(request, '/api/auth/refresh-token', {
+      const refreshResponse = await fetchBackend(request, refreshPath, {
         method: 'POST',
         headers: { Cookie: cookieHeader },
         cache: 'no-store',
       });
 
       if (refreshResponse.ok) {
+        const data = await refreshResponse.json().catch(() => ({}));
+        if (data?.success === false) {
+          return { authenticated: false as const };
+        }
         const newResponse = NextResponse.next();
         const setCookies = extractSetCookies(refreshResponse.headers);
         setCookies.forEach((cookie) => newResponse.headers.append('Set-Cookie', cookie));
 
-        const data = await refreshResponse.json().catch(() => ({}));
-        const role = (data?.role || data?.data?.role || data?.user?.role || 'candidate').toLowerCase();
+        const role = (data?.role || data?.data?.role || data?.user?.role || (scope === 'admin' ? 'admin' : 'candidate')).toLowerCase();
 
         return {
           authenticated: true as const,
@@ -231,7 +250,7 @@ async function fetchAuthStatus(request: NextRequest) {
     }
 
     const data = await response.json().catch(() => ({}));
-    const role = (data?.role || data?.data?.role || data?.user?.role || 'candidate').toLowerCase();
+    const role = (data?.role || data?.data?.role || data?.user?.role || (scope === 'admin' ? 'admin' : 'candidate')).toLowerCase();
     return {
       authenticated: true as const,
       role,
@@ -278,8 +297,8 @@ export async function proxy(request: NextRequest, event?: NextFetchEvent) {
   const isProtectedRoute = PROTECTED_ROUTES.some((route) => pathname.startsWith(route));
 
   if (isAuthRoute) {
-    const authStatus = await fetchAuthStatus(request);
-    if (authStatus.authenticated && authStatus.role !== 'admin') {
+    const authStatus = await fetchAuthStatus(request, 'user');
+    if (authStatus.authenticated && authStatus.role !== 'admin' && authStatus.role !== 'operator') {
       const redirectParam = request.nextUrl.searchParams.get('redirect');
       const safeRedirect = redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')
         ? redirectParam
@@ -326,7 +345,7 @@ export async function proxy(request: NextRequest, event?: NextFetchEvent) {
         // Fallback to normal auth check
       }
     }
-    const authStatus = await fetchAuthStatus(request);
+    const authStatus = await fetchAuthStatus(request, 'admin');
     if ('refreshResponse' in authStatus && authStatus.refreshResponse) {
       return applyNoIndexIfNeeded(pathname, authStatus.refreshResponse);
     }
