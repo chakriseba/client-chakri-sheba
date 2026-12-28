@@ -4,6 +4,7 @@
  */
 
 import { BANGLA_MONTHS } from '@/constants/dates';
+import { BangladeshDateHelper, BST_OFFSET_MS } from '@/lib/feeds/timezone';
 import { toBn, toEnDigits } from '@/lib/utils';
 
 export { toBn };
@@ -46,12 +47,22 @@ export const toEn = (str: string | undefined | null): string => toEnDigits(str);
 export function formatBnDate(dateStr: string): string {
   try {
     if (!dateStr) return '';
-    const enStr = toEn(dateStr.trim());
+    const trimmed = dateStr.trim();
+    const iso = BangladeshDateHelper.parseToIsoDate(trimmed);
+    if (iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      if (Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d) && MONTH_NAMES_BN[m - 1]) {
+        return `${toBn(d)} ${MONTH_NAMES_BN[m - 1]} ${toBn(y)}`;
+      }
+    }
+    const enStr = toEn(trimmed);
     const d = new Date(enStr);
     if (isNaN(d.getTime())) return dateStr;
-    const day = toBn(d.getDate());
-    const month = MONTH_NAMES_BN[d.getMonth()];
-    const year = toBn(d.getFullYear());
+    // Normalize to Asia/Dhaka (UTC+6) so SSR (UTC) and Client (BD) render identically
+    const bst = new Date(d.getTime() + BST_OFFSET_MS);
+    const day = toBn(bst.getUTCDate());
+    const month = MONTH_NAMES_BN[bst.getUTCMonth()];
+    const year = toBn(bst.getUTCFullYear());
     return `${day} ${month} ${year}`;
   } catch {
     return dateStr;
