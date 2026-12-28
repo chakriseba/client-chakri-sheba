@@ -13,6 +13,21 @@ export default function ErrorBoundary({
 }) {
   useEffect(() => {
     console.error('Unhandled Runtime Error:', error);
+    if (typeof window === 'undefined') return;
+    const msg = String(error?.message || '');
+    const isChunkOrDeployMismatch =
+      /ChunkLoadError|Loading chunk \d+ failed|Failed to fetch dynamically imported module|Importing a module script failed|failed to load chunk/i.test(msg);
+    if (isChunkOrDeployMismatch) {
+      const key = 'cs_chunk_reload_once';
+      try {
+        if (!sessionStorage.getItem(key)) {
+          sessionStorage.setItem(key, '1');
+          window.location.reload();
+        }
+      } catch {
+        window.location.reload();
+      }
+    }
   }, [error]);
 
   return (

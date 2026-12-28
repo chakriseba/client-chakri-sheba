@@ -295,10 +295,16 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
   };
 
   const baseGovtFee = isPrivateJob ? 0 : toSafeFee(selectedPosition.govtFee ?? job?.govtFee, 0);
-  const rawServiceFee = toSafeFee(job?.serviceFee, 50);
-  const baseServiceFee = isPrivateJob
-    ? Math.max(30, Math.min(50, rawServiceFee > 0 ? rawServiceFee : 50))
-    : rawServiceFee;
+  const baseServiceFee = Math.max(
+    0,
+    toSafeFee(
+      (selectedPosition as any).serviceCharge ??
+        (selectedPosition as any).serviceFee ??
+        (job as any)?.serviceCharge ??
+        job?.serviceFee,
+      0,
+    ),
+  );
   const effectiveCouponDiscount = appliedSnapshot
     ? toSafeFee((appliedSnapshot as any).discountAmount ?? (appliedSnapshot as any).couponDiscount, 0)
     : 0;

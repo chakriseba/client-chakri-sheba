@@ -41,20 +41,25 @@ export default function JobCard({ job, isExpanded, onTogglePositions }: JobCardP
           : null;
   const daysLeft = rawDaysLeft !== null && Number.isFinite(rawDaysLeft) ? Math.max(0, rawDaysLeft) : null;
   const isUrgent = !isExpired && daysLeft !== null && daysLeft <= 3;
-  const cleanFeeRange = job.feeRange
-    ? String(job.feeRange).replace(/\u00A0/g, ' ').trim()
-    : '';
-  const safeGovtFee = job.govtFee ?? (job as any).officialFee ?? 0;
-  const safeServiceFee = job.serviceFee ?? 50;
-  const feeDisplay = toBanglaNumber(
-    cleanFeeRange
-      ? cleanFeeRange.includes('মোট') ||
-        cleanFeeRange.includes('সার্ভিস চার্জ') ||
-        cleanFeeRange.includes('+')
-        ? cleanFeeRange
-        : `${cleanFeeRange} + ৳${safeServiceFee}`
-      : `৳${safeGovtFee} + ৳${safeServiceFee}`,
-  );
+  const rawGovt = Number(job.govtFee ?? (job as any).officialFee ?? 0);
+  const safeGovtFee = Number.isFinite(rawGovt) ? Math.max(0, rawGovt) : 0;
+  const rawService = Number(job.serviceFee ?? (job as any).serviceCharge ?? 0);
+  const safeServiceFee = Number.isFinite(rawService) ? Math.max(0, rawService) : 0;
+  const posGovtFees = Array.isArray(job.positions)
+    ? job.positions
+        .map((p: any) => Number(p?.govtFee))
+        .filter((n: number) => Number.isFinite(n) && n >= 0)
+    : [];
+  const minGovt = posGovtFees.length > 0 ? Math.min(...posGovtFees) : safeGovtFee;
+  const maxGovt = posGovtFees.length > 0 ? Math.max(...posGovtFees) : safeGovtFee;
+  const totalMin = minGovt + safeServiceFee;
+  const totalMax = maxGovt + safeServiceFee;
+  const feeDisplay =
+    totalMin === 0 && totalMax === 0
+      ? 'ফ্রি (৳০)'
+      : totalMin !== totalMax
+        ? toBanglaNumber(`৳${totalMin} - ৳${totalMax}`)
+        : toBanglaNumber(`৳${totalMin}`);
   const safeGrade = formatGradeRange(job.grade, job.positions, '');
 
   return (

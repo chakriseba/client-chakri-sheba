@@ -600,7 +600,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
   }, [job]);
 
   const hasMultiplePositions = positions.length > 1;
-  const govtFees = useMemo(() => positions.map((p: JobPosition) => p.govtFee ?? job.govtFee ?? 200), [positions, job.govtFee]);
+  const govtFees = useMemo(() => positions.map((p: JobPosition) => Number(p.govtFee ?? job.govtFee ?? 0) || 0), [positions, job.govtFee]);
   const minGovtFee = Math.min(...govtFees);
   const maxGovtFee = Math.max(...govtFees);
   const hasVariableFee = minGovtFee !== maxGovtFee;
@@ -623,7 +623,10 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
     }
   };
 
-  const safeServiceFee = Number.isFinite(Number(job.serviceFee)) ? Number(job.serviceFee) : 50;
+  const safeServiceFee =
+    job.serviceFee !== undefined && job.serviceFee !== null && Number.isFinite(Number(job.serviceFee))
+      ? Math.max(0, Number(job.serviceFee))
+      : 0;
   const selectedPosition = selectedPosIndex !== null ? positions[selectedPosIndex] : null;
   const activeGovtFee = selectedPosition ? (selectedPosition.govtFee ?? job.govtFee ?? 0) : null;
   const activeTotalFee = activeGovtFee !== null ? activeGovtFee + safeServiceFee : null;
@@ -672,11 +675,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
     if (/noc|অভিজ্ঞতা|ছবি|স্বাক্ষর|ভল্ট|ডকুমেন্ট|photo|signature|vault/.test(r)) return '/dashboard/vault';
     return '/dashboard/profile?tab=personal';
   };
-  const rawPrivateServiceFee = Number(job.serviceFee);
-  const privateAssistedFee =
-    Number.isFinite(rawPrivateServiceFee) && rawPrivateServiceFee > 0
-      ? Math.max(30, Math.min(50, rawPrivateServiceFee))
-      : 50;
+  const privateAssistedFee = safeServiceFee;
   const externalApplyLink =
     normalizeApplyHref(String((job as any).externalApplyUrl || '')) ||
     resolvedOfficialLink ||
@@ -1047,7 +1046,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 {isPrivateJob ? (
                   <>
                     <div className="text-xl font-black text-emerald-950 leading-tight">
-                      সার্ভিস চার্জ: ৳{toBn(privateAssistedFee)}
+                      আবেদন খরচ: {privateAssistedFee > 0 ? `৳${toBn(privateAssistedFee)}` : 'ফ্রি (৳০)'}
                     </div>
                     <div className="text-[11px] text-slate-500">
                       (নিজে ফ্রি আবেদন ৳০ অথবা চাকরি সেবার মাধ্যমে আবেদন)
@@ -1057,11 +1056,11 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                   <>
                     <div className="text-xl font-black text-emerald-950 leading-tight">
                       {selectedPosition ? (
-                        <>মোট খরচ: ৳{toBn(activeTotalFee!)}</>
+                        <>আবেদন খরচ: ৳{toBn(activeTotalFee!)}</>
                       ) : hasVariableFee ? (
-                        <>মোট খরচ: ৳{toBn(minTotalFee)} - ৳{toBn(maxTotalFee)} <span className="text-xs font-bold text-emerald-700">(পদভেদে)</span></>
+                        <>আবেদন খরচ: ৳{toBn(minTotalFee)} - ৳{toBn(maxTotalFee)} <span className="text-xs font-bold text-emerald-700">(পদভেদে)</span></>
                       ) : (
-                        <>মোট খরচ: ৳{toBn(minTotalFee)}</>
+                        <>আবেদন খরচ: ৳{toBn(minTotalFee)}</>
                       )}
                     </div>
 
@@ -1115,7 +1114,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                       href={`/apply/${job.id}?mode=assisted${selectedPosition ? `&position=${encodeURIComponent(selectedPosition.title)}` : ''}`}
                       className="w-full py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-xs flex items-center justify-center gap-1.5 transition-all whitespace-nowrap"
                     >
-                      <span>চাকরি সেবার মাধ্যমে আবেদন — সার্ভিস চার্জ (৳{toBn(privateAssistedFee)})</span>
+                      <span>আবেদন বুকিং দিন{privateAssistedFee > 0 ? ` (৳${toBn(privateAssistedFee)})` : ''}</span>
                       <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                     </Link>
                   </>
@@ -2226,10 +2225,10 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
             )}
           </div>
           <div className="text-xs sm:text-sm font-black text-slate-900 whitespace-nowrap">
-            {isPrivateJob ? 'সার্ভিস চার্জ:' : 'মোট খরচ:'}{' '}
+            আবেদন খরচ:{' '}
             <span className="text-emerald-700">
               {isPrivateJob
-                ? `৳${toBn(privateAssistedFee)}`
+                ? privateAssistedFee > 0 ? `৳${toBn(privateAssistedFee)}` : 'ফ্রি (৳০)'
                 : selectedPosition
                 ? `৳${toBn(activeTotalFee!)}`
                 : hasVariableFee
@@ -2271,7 +2270,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 href={`/apply/${job.id}?mode=assisted${selectedPosition ? `&position=${encodeURIComponent(selectedPosition.title)}` : ''}`}
                 className="px-3 py-2 sm:px-3.5 sm:py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-xs flex items-center gap-1 flex-shrink-0 whitespace-nowrap"
               >
-                <span>সার্ভিস চার্জ</span>
+                <span>আবেদন বুকিং দিন</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </>
@@ -2322,7 +2321,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                       <th className="p-3 text-center">পদসংখ্যা</th>
                       <th className="p-3 text-right">সরকারি ফি</th>
                       <th className="p-3 text-right">টিম চার্জ</th>
-                      <th className="p-3 text-right">মোট খরচ</th>
+                      <th className="p-3 text-right">আবেদন খরচ</th>
                       <th className="p-3 text-center">অ্যাকশন</th>
                     </tr>
                   </thead>
