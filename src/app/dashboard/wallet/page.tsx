@@ -62,6 +62,9 @@ export default function WalletPage() {
   const [rechargeSuccess, setRechargeSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [referralCopied, setReferralCopied] = useState(false);
+  const [referralCode, setReferralCode] = useState('');
+  const [referralLoading, setReferralLoading] = useState(true);
+  const [referralStats, setReferralStats] = useState<{ bonusPerReferral: number; totalReferred: number; totalEarned: number; referredBy: string | null } | null>(null);
   const [referralInput, setReferralInput] = useState('');
   const [referralMsg, setReferralMsg] = useState<string | null>(null);
   const [isApplyingReferral, setIsApplyingReferral] = useState(false);
@@ -125,7 +128,32 @@ export default function WalletPage() {
       }
     };
 
+    const fetchReferral = async () => {
+      setReferralLoading(true);
+      try {
+        const res = await fetchWithAuth('/api/candidate/referral', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          const info = data?.data || data;
+          if (info?.referralCode) {
+            setReferralCode(String(info.referralCode));
+            setReferralStats({
+              bonusPerReferral: Number(info.bonusPerReferral ?? 25),
+              totalReferred: Number(info.totalReferred ?? 0),
+              totalEarned: Number(info.totalEarned ?? 0),
+              referredBy: info.referredBy || null,
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('Referral fetch warning', err);
+      } finally {
+        setReferralLoading(false);
+      }
+    };
+
     fetchBalance();
+    fetchReferral();
     window.addEventListener('focus', fetchBalance);
     window.addEventListener('cs_wallet_changed', fetchBalance);
     window.addEventListener('cs_txs_changed', fetchBalance);
@@ -142,9 +170,8 @@ export default function WalletPage() {
     if (candidateData.profile) setProfile(candidateData.profile);
   }, [candidateData.profile]);
 
-  const referralCode = (profile as any)?.referralCode || (profile?.id ? `CS-${String(profile.id).slice(0, 6).toUpperCase()}` : 'CS-BONUS26');
-
   const handleCopyReferral = () => {
+    if (!referralCode) return;
     navigator.clipboard.writeText(referralCode);
     setReferralCopied(true);
     setTimeout(() => setReferralCopied(false), 2000);
@@ -543,16 +570,26 @@ export default function WalletPage() {
             </p>
           </div>
           <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl">
-            <span className="font-mono font-black text-sm text-emerald-700">{referralCode}</span>
+            <span className="font-mono font-black text-sm text-emerald-700">
+              {referralLoading ? 'লোড হচ্ছে...' : referralCode || 'কোড পাওয়া যায়নি'}
+            </span>
             <button
               type="button"
               onClick={handleCopyReferral}
-              className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-bold cursor-pointer"
+              disabled={!referralCode || referralLoading}
+              className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-lg text-[11px] font-bold cursor-pointer"
             >
               {referralCopied ? 'কপি হয়েছে' : 'কপি করুন'}
             </button>
           </div>
         </div>
+        {referralStats && (
+          <div className="text-[11px] text-slate-600 flex flex-wrap gap-3">
+            <span>প্রতি রেফারেলে বোনাস: <strong>৳{toBanglaNumber(referralStats.bonusPerReferral)}</strong></span>
+            <span>মোট রেফার: <strong>{toBanglaNumber(referralStats.totalReferred)} জন</strong></span>
+            <span>মোট আয়: <strong>৳{toBanglaNumber(referralStats.totalEarned)}</strong></span>
+          </div>
+        )}
 
         <form onSubmit={handleApplyReferral} className="flex flex-col sm:flex-row gap-2">
           <input
