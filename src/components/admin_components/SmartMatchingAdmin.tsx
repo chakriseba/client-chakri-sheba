@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { MatchingEngineConfig, MatchingWeightsConfig } from '@/types/matching.types';
 import { CANONICAL_SKILLS } from '@/data/skillsTaxonomy';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { CustomSelect } from '@/components/ui/Select';
 import { toBanglaNumber } from '@/lib/utils';
 
@@ -59,8 +59,8 @@ export default function SmartMatchingAdmin() {
     try {
       setLoading(true);
       const [resConfig, resHealth] = await Promise.all([
-        fetch('/api/admin/job-matching/config', { headers: getAdminHeaders(), credentials: 'include' }),
-        fetch('/api/admin/job-matching/health', { headers: getAdminHeaders(), credentials: 'include' })
+        fetchAdmin('/api/admin/job-matching/config'),
+        fetchAdmin('/api/admin/job-matching/health')
       ]);
 
       if (resConfig.ok) {
@@ -88,7 +88,7 @@ export default function SmartMatchingAdmin() {
 
   useEffect(() => {
     fetchData();
-    fetch('/api/admin/jobs?limit=500', { headers: getAdminHeaders(), credentials: 'include', cache: 'no-store' })
+    fetchAdmin('/api/admin/jobs?limit=500', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         const list = d?.jobs || d?.data || [];
@@ -104,9 +104,7 @@ export default function SmartMatchingAdmin() {
     if (!jobId) return;
     setLoadingMatched(true);
     try {
-      const res = await fetch(`/api/admin/jobs/${encodeURIComponent(jobId)}/matching-candidates`, {
-        headers: getAdminHeaders(),
-        credentials: 'include',
+      const res = await fetchAdmin(`/api/admin/jobs/${encodeURIComponent(jobId)}/matching-candidates`, {
         cache: 'no-store',
       });
       if (res.ok) {
@@ -114,10 +112,8 @@ export default function SmartMatchingAdmin() {
         setMatchedCandidates(d.candidates || d.matches || d.data || []);
         return;
       }
-      // Graceful fallback if endpoint returns 404: filter candidates locally by basic district/age
-      const candRes = await fetch('/api/admin/candidates?limit=500', {
-        headers: getAdminHeaders(),
-        credentials: 'include',
+      // Graceful fallback if endpoint returns 404: filter candidates locally by basic district
+      const candRes = await fetchAdmin('/api/admin/candidates?limit=500', {
         cache: 'no-store',
       });
       if (candRes.ok) {
@@ -128,7 +124,7 @@ export default function SmartMatchingAdmin() {
           if (!targetJob?.districts || targetJob.districts.includes('সকল')) return true;
           return c.district && String(targetJob.districts).includes(c.district);
         });
-        setMatchedCandidates(filtered.map((c: any) => ({ ...c, matchScore: c.matchScore ?? 80 })));
+        setMatchedCandidates(filtered);
       }
     } catch (err) {
       console.error('Failed to load matching candidates:', err);
@@ -143,21 +139,18 @@ export default function SmartMatchingAdmin() {
     }
   }, [selectedJobId]);
 
-  const totalWeight = useMemoTotalWeight(weights);
+  const computeTotalWeight = (w: MatchingWeightsConfig) => (
+    (Number(w.education) || 0) +
+    (Number(w.skills) || 0) +
+    (Number(w.experience) || 0) +
+    (Number(w.category) || 0) +
+    (Number(w.location) || 0) +
+    (Number(w.employmentType) || 0) +
+    (Number(w.organizationType) || 0) +
+    (Number(w.salary) || 0)
+  );
 
-  // Helper for total weight
-  function useMemoTotalWeight(w: MatchingWeightsConfig) {
-    return (
-      (Number(w.education) || 0) +
-      (Number(w.skills) || 0) +
-      (Number(w.experience) || 0) +
-      (Number(w.category) || 0) +
-      (Number(w.location) || 0) +
-      (Number(w.employmentType) || 0) +
-      (Number(w.organizationType) || 0) +
-      (Number(w.salary) || 0)
-    );
-  }
+  const totalWeight = computeTotalWeight(weights);
 
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -168,9 +161,8 @@ export default function SmartMatchingAdmin() {
 
     try {
       setSaving(true);
-      const res = await fetch('/api/admin/job-matching/config', {
+      const res = await fetchAdmin('/api/admin/job-matching/config', {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           weights,
           minScoreToRecommend: config?.minScoreToRecommend ?? 40,
@@ -477,14 +469,6 @@ export default function SmartMatchingAdmin() {
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>ডিফল্ট রিসেট</span>
               </button>
-              <button
-                type="submit"
-                disabled={saving || totalWeight !== 100}
-                className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2 cursor-pointer"
-              >
-                <Save className="w-4 h-4" />
-                <span>{saving ? 'সংরক্ষণ হচ্ছে...' : 'ওজন পরিবর্তন সংরক্ষণ করুন'}</span>
-              </button>
             </div>
           </div>
 
@@ -495,7 +479,7 @@ export default function SmartMatchingAdmin() {
               ম্যাচিং থ্রেশহোল্ড ও কোটা রিল্যাক্সেশন নীতিমালা
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
               <div className="space-y-1">
                 <label className="font-semibold text-slate-700">উৎকৃষ্ট ম্যাচ থ্রেশহোল্ড (Excellent)</label>
                 <input
@@ -512,6 +496,26 @@ export default function SmartMatchingAdmin() {
                   type="number"
                   value={config?.strongThreshold ?? 75}
                   onChange={(e) => setConfig(prev => prev ? { ...prev, strongThreshold: Number(e.target.value) } : null)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700">ভালো ম্যাচ থ্রেশহোল্ড (Good)</label>
+                <input
+                  type="number"
+                  value={config?.goodThreshold ?? 60}
+                  onChange={(e) => setConfig(prev => prev ? { ...prev, goodThreshold: Number(e.target.value) } : null)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700">আংশিক ম্যাচ থ্রেশহোল্ড (Partial)</label>
+                <input
+                  type="number"
+                  value={config?.partialThreshold ?? 40}
+                  onChange={(e) => setConfig(prev => prev ? { ...prev, partialThreshold: Number(e.target.value) } : null)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                 />
               </div>
@@ -551,10 +555,10 @@ export default function SmartMatchingAdmin() {
               <button
                 type="submit"
                 disabled={saving || totalWeight !== 100}
-                className="px-5 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2 cursor-pointer"
               >
-                <Save className="w-3.5 h-3.5" />
-                <span>{saving ? 'সংরক্ষণ হচ্ছে...' : 'নীতিমালা সংরক্ষণ করুন'}</span>
+                <Save className="w-4 h-4" />
+                <span>{saving ? 'সংরক্ষণ হচ্ছে...' : 'ওজন ও নীতিমালা সংরক্ষণ করুন'}</span>
               </button>
             </div>
           </div>
@@ -596,7 +600,7 @@ export default function SmartMatchingAdmin() {
                 <div key={s.id} className="p-2.5 bg-slate-50 rounded-xl border border-slate-200/80 text-xs space-y-1">
                   <div className="flex items-center justify-between font-bold text-slate-800">
                     <span>{s.nameBn}</span>
-                    <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded font-semibold">
+                    <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold">
                       {s.category}
                     </span>
                   </div>
@@ -703,9 +707,13 @@ export default function SmartMatchingAdmin() {
                           : 'সকল যোগ্য পদ'}
                       </td>
                       <td className="py-2.5 px-3">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                          {toBanglaNumber(Math.round(c.matchScore ?? c.score ?? 85))}%
-                        </span>
+                        {typeof (c.matchScore ?? c.score) === 'number' && Number.isFinite(c.matchScore ?? c.score) ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                            {toBanglaNumber(Math.round(c.matchScore ?? c.score))}%
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 font-bold">—</span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <a
@@ -719,6 +727,11 @@ export default function SmartMatchingAdmin() {
                   ))}
                 </tbody>
               </table>
+              {visible.length > 50 && (
+                <p className="text-[11px] text-slate-500 pt-2 text-right">
+                  মোট {toBanglaNumber(visible.length)} জনের মধ্যে প্রথম ৫০ জন দেখানো হচ্ছে। সার্চ করে নির্দিষ্ট প্রার্থী খুঁজুন।
+                </p>
+              )}
             </div>
           );
         })()}
