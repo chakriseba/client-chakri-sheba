@@ -2149,27 +2149,6 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
         </div>
       </section>
 
-      {/* 10. Previous Year Question Bank Promo Card */}
-      <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-xs relative overflow-hidden border border-slate-800">
-        <div className="space-y-2 max-w-xl relative z-10">
-          <h3 className="text-xl sm:text-2xl font-black leading-snug">
-            এই পদের বিগত বছরের প্রশ্ন ব্যাখ্যাসহ অনুশীলন করবেন?
-          </h3>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            সরকারি ও ব্যাংক চাকরির পরীক্ষায় ৬০-৭০% প্রশ্ন বিগত বছরের প্যাটার্ন থেকে আসে। আমাদের প্রশ্নব্যাংকে প্রবেশ করে ইনস্ট্যান্ট কুইজ টেস্ট দিন ও ফ্রি PDF ডাউনলোড করুন।
-          </p>
-        </div>
-
-        <Link
-          href="/questions"
-          className="px-6 py-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-sm rounded-2xl transition-all shadow-xs flex items-center justify-center gap-2 flex-shrink-0"
-        >
-          <span>প্রশ্নব্যাংক দেখুন (Free)</span>
-          <ArrowRight className="w-4 h-4" />
-        </Link>
-      </div>
-
-      
       {/* 10.5. Semantic Related Jobs & Topic Clusters (Internal Linking Engine) */}
       {relatedJobs && relatedJobs.length > 0 && (
         <section aria-label="সম্পর্কিত অন্যান্য চলমান সার্কুলার" className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 sm:p-8 space-y-5">
