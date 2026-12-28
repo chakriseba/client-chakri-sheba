@@ -17,7 +17,7 @@ import {
   PublicationAuditLog,
   PublishingAnalyticsSummary
 } from '@/types/publishing.types';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { CustomSelect } from '@/components/ui/Select';
 import FluidTabBar from './layout/FluidTabBar';
 import { toBanglaNumber } from '@/lib/utils';
@@ -25,7 +25,6 @@ import { toBanglaNumber } from '@/lib/utils';
 export default function JobPublishingCenter() {
   const [activeTab, setActiveTab] = useState<'published' | 'queue' | 'calendar' | 'redirects' | 'audit' | 'analytics'>('published');
   const [isLoading, setIsLoading] = useState(false);
-  const [isSyncingAlljobs, setIsSyncingAlljobs] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   // Data states
@@ -39,8 +38,6 @@ export default function JobPublishingCenter() {
 
   // Modal / Action states
   const [selectedJob, setSelectedJob] = useState<JobCircular | null>(null);
-  const [showScheduleModal, setShowScheduleModal] = useState(false);
-  const [scheduleTimeBst, setScheduleTimeBst] = useState('');
   const [unpublishReason, setUnpublishReason] = useState('');
   const [showUnpublishModal, setShowUnpublishModal] = useState(false);
   const [jobToUnpublish, setJobToUnpublish] = useState<JobCircular | null>(null);
@@ -62,12 +59,7 @@ export default function JobPublishingCenter() {
     loadData();
   }, []);
 
-  const authFetch = (url: string, init: RequestInit = {}) =>
-    fetch(url, {
-      ...init,
-      credentials: 'include',
-      headers: { ...getAdminHeaders(), ...(init.headers || {}) },
-    });
+  const authFetch = (url: string, init: RequestInit = {}) => fetchAdmin(url, init);
 
   async function loadData() {
     setIsLoading(true);
@@ -102,34 +94,6 @@ export default function JobPublishingCenter() {
     }
   }
 
-  // Action: Live Sync with Teletalk Alljobs
-  async function handleLiveAlljobsSync() {
-    setIsSyncingAlljobs(true);
-    try {
-      const res = await authFetch('/api/admin/collector/sync', {
-        method: 'POST',
-        body: JSON.stringify({ limit: 15 }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setMessage({
-          text: data.message || 'টেলিটক অলজবস লাইভ সিঙ্ক সফল হয়েছে!',
-          type: 'success'
-        });
-        loadData();
-      } else {
-        setMessage({
-          text: data.error || 'টেলিটক সিঙ্ক প্রক্রিয়ায় সমস্যা হয়েছে।',
-          type: 'error'
-        });
-      }
-    } catch (err: any) {
-      setMessage({ text: `সিঙ্ক ত্রুটি: ${err.message}`, type: 'error' });
-    } finally {
-      setIsSyncingAlljobs(false);
-    }
-  }
-
   // Action: Unpublish Job
   async function handleUnpublish() {
     if (!jobToUnpublish) return;
@@ -140,7 +104,6 @@ export default function JobPublishingCenter() {
         body: JSON.stringify({
           jobId: jobToUnpublish.id,
           reason: unpublishReason || 'প্রশাসনিক প্রয়োজনে অপ্রকাশ',
-          adminId: 'ADMIN'
         })
       });
       const data = await res.json();
@@ -167,7 +130,7 @@ export default function JobPublishingCenter() {
     try {
       const res = await authFetch('/api/admin/publishing/archive', {
         method: 'POST',
-        body: JSON.stringify({ jobId: job.id, adminId: 'ADMIN' })
+        body: JSON.stringify({ jobId: job.id })
       });
       if (res.ok) {
         setMessage({ text: 'চাকরি সফলভাবে আর্কাইভ করা হয়েছে।', type: 'success' });
@@ -189,7 +152,7 @@ export default function JobPublishingCenter() {
     try {
       const res = await authFetch('/api/admin/publishing/restore', {
         method: 'POST',
-        body: JSON.stringify({ jobId: job.id, adminId: 'ADMIN' })
+        body: JSON.stringify({ jobId: job.id })
       });
       if (res.ok) {
         setMessage({ text: 'চাকরি সফলভাবে পুনঃপ্রকাশ করা হয়েছে।', type: 'success' });
@@ -212,11 +175,14 @@ export default function JobPublishingCenter() {
     try {
       const res = await authFetch('/api/admin/publishing/cancel-schedule', {
         method: 'POST',
-        body: JSON.stringify({ queueId, adminId: 'ADMIN' })
+        body: JSON.stringify({ queueId })
       });
       if (res.ok) {
         setMessage({ text: 'শিডিউল সফলভাবে বাতিল করা হয়েছে।', type: 'success' });
         loadData();
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setMessage({ text: errData.error || errData.message || 'শিডিউল বাতিল ব্যর্থ হয়েছে।', type: 'error' });
       }
     } catch (err: any) {
       setMessage({ text: err.message, type: 'error' });
@@ -231,7 +197,7 @@ export default function JobPublishingCenter() {
     try {
       const res = await authFetch('/api/admin/publishing/retry', {
         method: 'POST',
-        body: JSON.stringify({ queueId, adminId: 'ADMIN' })
+        body: JSON.stringify({ queueId })
       });
       const data = await res.json();
       if (res.ok) {
@@ -259,7 +225,6 @@ export default function JobPublishingCenter() {
           sourcePath: newRedirectSource,
           targetPath: newRedirectTarget,
           reason: redirectReason || 'কাস্টম রিডাইরেক্ট রুল',
-          adminId: 'ADMIN'
         })
       });
       const data = await res.json();
@@ -342,27 +307,27 @@ export default function JobPublishingCenter() {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-4 border-t border-slate-100">
             <div className="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200/70">
               <span className="text-[11px] font-semibold text-emerald-800 block">মোট প্রকাশিত</span>
-              <span className="text-xl font-black text-emerald-700">{analytics.totalPublished}</span>
+              <span className="text-xl font-black text-emerald-700">{toBanglaNumber(analytics.totalPublished)}</span>
             </div>
             <div className="bg-blue-50/60 p-3 rounded-xl border border-blue-200/70">
               <span className="text-[11px] font-semibold text-blue-800 block">শিডিউলকৃত</span>
-              <span className="text-xl font-black text-blue-700">{analytics.totalScheduled}</span>
+              <span className="text-xl font-black text-blue-700">{toBanglaNumber(analytics.totalScheduled)}</span>
             </div>
             <div className="bg-amber-50/60 p-3 rounded-xl border border-amber-200/70">
               <span className="text-[11px] font-semibold text-amber-800 block">কিউতে পেন্ডিং</span>
-              <span className="text-xl font-black text-amber-700">{analytics.totalPendingQueue}</span>
+              <span className="text-xl font-black text-amber-700">{toBanglaNumber(analytics.totalPendingQueue)}</span>
             </div>
             <div className="bg-rose-50/60 p-3 rounded-xl border border-rose-200/70">
               <span className="text-[11px] font-semibold text-rose-800 block">মেয়াদোত্তীর্ণ</span>
-              <span className="text-xl font-black text-rose-700">{analytics.totalExpired}</span>
+              <span className="text-xl font-black text-rose-700">{toBanglaNumber(analytics.totalExpired)}</span>
             </div>
             <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
               <span className="text-[11px] font-semibold text-slate-600 block">আর্কাইভকৃত</span>
-              <span className="text-xl font-black text-slate-800">{analytics.totalArchived}</span>
+              <span className="text-xl font-black text-slate-800">{toBanglaNumber(analytics.totalArchived)}</span>
             </div>
             <div className="bg-teal-50/60 p-3 rounded-xl border border-teal-200/70">
               <span className="text-[11px] font-semibold text-teal-800 block">সাফল্যের হার</span>
-              <span className="text-xl font-black text-teal-700">{analytics.successRatePercentage}%</span>
+              <span className="text-xl font-black text-teal-700">{toBanglaNumber(analytics.successRatePercentage)}%</span>
             </div>
           </div>
         )}
@@ -782,8 +747,18 @@ export default function JobPublishingCenter() {
                             type="button"
                             onClick={async () => {
                               if (!await showConfirm('এই রিডাইরেক্ট রুলটি মুছে ফেলতে চান?')) return;
-                              const res = await authFetch(`/api/admin/publishing/redirects/${r.id}`, { method: 'DELETE' });
-                              if (res.ok) loadData();
+                              try {
+                                const res = await authFetch(`/api/admin/publishing/redirects/${r.id}`, { method: 'DELETE' });
+                                if (res.ok) {
+                                  setMessage({ text: 'রিডাইরেক্ট রুল মুছে ফেলা হয়েছে।', type: 'success' });
+                                  loadData();
+                                } else {
+                                  const errData = await res.json().catch(() => ({}));
+                                  setMessage({ text: errData.error || errData.message || 'রিডাইরেক্ট রুল মুছে ফেলা যায়নি।', type: 'error' });
+                                }
+                              } catch (err: any) {
+                                setMessage({ text: err?.message || 'রিডাইরেক্ট রুল মুছতে সমস্যা হয়েছে।', type: 'error' });
+                              }
                             }}
                             className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-colors cursor-pointer"
                             title="রিডাইরেক্ট মুছুন"
