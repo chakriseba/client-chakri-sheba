@@ -5,6 +5,15 @@ import JobListingView from '@/components/jobs_components/JobListingView';
 export const metadata: Metadata = {
   title: 'পার্ট-টাইম চাকরির খবর ২০২৬ (Part-Time Jobs BD) | চাকরি সেবা',
   description: 'শিক্ষার্থী ও ফ্রেশারদের জন্য সুবিধাজনক শিফটের খণ্ডকালীন চাকরির সুযোগ।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/part-time-jobs' },
+  openGraph: {
+    title: 'পার্ট-টাইম চাকরির খবর ২০২৬ (Part-Time Jobs BD) | চাকরি সেবা',
+    description: 'শিক্ষার্থী ও ফ্রেশারদের জন্য সুবিধাজনক শিফটের খণ্ডকালীন চাকরির সুযোগ।',
+    url: 'https://job-portal.moshiur.pro/part-time-jobs',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default function Page() {
