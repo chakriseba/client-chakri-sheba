@@ -95,10 +95,10 @@ export default function JobAlertsPage() {
   }, []);
 
   const isCategorySelected = (opt: { id?: string; slug?: string; label: string }) => {
-    const candidates = [opt.label, opt.slug, opt.id].filter(Boolean).map((s) => String(s).toLowerCase());
+    const candidates = [opt.label, opt.slug, opt.id].filter(Boolean).map((s) => String(s).trim().toLowerCase());
     return categories.some((selected) => {
-      const s = String(selected).toLowerCase();
-      return candidates.some((c) => c === s || s.includes(c) || c.includes(s));
+      const s = String(selected).trim().toLowerCase();
+      return candidates.some((c) => c === s);
     });
   };
 
@@ -106,10 +106,10 @@ export default function JobAlertsPage() {
     setCategories(prev => {
       const matched = isCategorySelected(opt);
       if (matched) {
-        const candidates = [opt.label, opt.slug, opt.id].filter(Boolean).map((s) => String(s).toLowerCase());
+        const candidates = [opt.label, opt.slug, opt.id].filter(Boolean).map((s) => String(s).trim().toLowerCase());
         return prev.filter((item) => {
-          const s = String(item).toLowerCase();
-          return !candidates.some((c) => c === s || s.includes(c) || c.includes(s));
+          const s = String(item).trim().toLowerCase();
+          return !candidates.some((c) => c === s);
         });
       }
       return [...prev, opt.label];
@@ -134,7 +134,7 @@ export default function JobAlertsPage() {
     setSaveSuccess(false);
 
     try {
-      const districtsList = parsedDistricts.length > 0 ? parsedDistricts : ['ঢাকা'];
+      const districtsList = parsedDistricts;
       const payload = {
         categories,
         districts: districtsList,
@@ -171,7 +171,7 @@ export default function JobAlertsPage() {
     setErrorMessage(null);
 
     try {
-      const districtsList = parsedDistricts.length > 0 ? parsedDistricts : ['ঢাকা'];
+      const districtsList = parsedDistricts;
       const payload = {
         categories,
         districts: districtsList,
