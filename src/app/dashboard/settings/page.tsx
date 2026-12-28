@@ -129,25 +129,28 @@ export default function SettingsPage() {
   const handleExportData = async () => {
     setIsExporting(true);
     try {
-      const [userRes, docRes, appRes, savedRes] = await Promise.all([
+      const [userRes, docRes, appRes, savedRes, txRes] = await Promise.all([
         axiosInstance.get('/api/profile'),
         axiosInstance.get('/api/documents'),
         axiosInstance.get('/api/applications'),
-        axiosInstance.get('/api/candidate/saved-jobs')
+        axiosInstance.get('/api/candidate/saved-jobs'),
+        axiosInstance.get('/api/wallet/transactions')
       ]);
       const data = {
         exportTimestamp: new Date().toISOString(),
-        platform: 'Chakri Sheba (চাকরি সেবা)',
+        platform: 'Job Portal BD',
         profile: userRes.data.profile,
         documents: docRes.data.documents,
         applications: appRes.data.applications,
-        savedJobs: savedRes.data.savedJobs
+        savedJobs: savedRes.data.savedJobs,
+        walletTransactions: txRes.data.transactions || [],
+        walletBalance: txRes.data.walletBalance
       };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `chakrisheba-my-data-${profile?.phone || 'profile'}.json`;
+      a.download = `jobportal-my-data-${profile?.phone || 'profile'}.json`;
       a.click();
       URL.revokeObjectURL(url);
       toast.fire({ icon: 'success', title: 'আপনার ব্যক্তিগত ডেটা ব্যাকআপ ডাউনলোড হয়েছে!' });
