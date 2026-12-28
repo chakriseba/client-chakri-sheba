@@ -1841,7 +1841,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:underline"
                 >
-                  <span>অফিশিয়াল ওয়েবসাইটে বিজ্ঞপ্তি দেখুন</span>
+                  <span>ওয়েবসাইটে আবেদন করুন</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
@@ -1860,7 +1860,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:underline"
                 >
-                  <span>অফিশিয়াল ওয়েবসাইটে বিজ্ঞপ্তি দেখুন</span>
+                  <span>ওয়েবসাইটে আবেদন করুন</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
