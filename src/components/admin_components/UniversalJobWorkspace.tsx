@@ -38,7 +38,7 @@ import {
 } from 'lucide-react';
 import { JobCircular, JobPosition } from '@/types';
 import { inferPositionGradeAndSalary } from '@/lib/pay-scale';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin, ensureAdminSession } from '@/lib/axios';
 import FluidTabBar from './layout/FluidTabBar';
 
 export interface UniversalJobWorkspaceProps {
@@ -373,21 +373,26 @@ export default function UniversalJobWorkspace({
       setAiSuccessMessage(null);
 
       try {
+        const sessionOk = await ensureAdminSession();
+        if (!sessionOk) {
+          throw new Error('আপনার অ্যাডমিন সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে পুনরায় লগইন করুন।');
+        }
+
         const formData = new FormData();
         formData.append('file', uploadedPdfFile);
 
-        const adminHeaders: Record<string, string> = {};
-        if (typeof window !== 'undefined') {
-          const token = localStorage.getItem('cs_access_token') || localStorage.getItem('accessToken');
-          if (token) adminHeaders['Authorization'] = `Bearer ${token}`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 120000);
+        let res: Response;
+        try {
+          res = await fetchAdmin('/api/admin/spider/upload-pdf-parse', {
+            method: 'POST',
+            body: formData,
+            signal: controller.signal,
+          });
+        } finally {
+          clearTimeout(timeoutId);
         }
-
-        const res = await fetch('/api/admin/spider/upload-pdf-parse', {
-          method: 'POST',
-          credentials: 'include',
-          headers: adminHeaders,
-          body: formData,
-        });
 
         const rawText = await res.text();
         let data: any = {};
@@ -430,10 +435,8 @@ export default function UniversalJobWorkspace({
         payload.rawText = inputContent;
       }
 
-      const res = await fetch('/api/admin/gemini/parse-circular', {
+      const res = await fetchAdmin('/api/admin/gemini/parse-circular', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify(payload)
       });
 
@@ -577,7 +580,7 @@ export default function UniversalJobWorkspace({
         feeRange: feeRange.trim() || `৳${govtFee || 200}`,
         officialLink: officialLink.trim() || 'https://alljobs.teletalk.com.bd',
         circularPdfUrl: circularPdfUrl.trim(),
-        circularImage: circularImage.trim() || job?.circularImage || 'https://images.unsplash.com/photo-1586281380349-632531db7ed4?auto=format&fit=crop&w=600&q=80',
+        circularImage: circularImage.trim() || job?.circularImage || '',
         smsPrefix: smsPrefix.trim(),
         smsFormat: smsFormat.trim() || (smsPrefix.trim() ? `১ম এসএমএস: ${smsPrefix.trim()} <Space> User_ID পাঠিয়ে দিন 16222 নম্বরে।` : undefined),
         bengaliDescription: bengaliDescription.trim() || `${organization} নিয়োগ বিজ্ঞপ্তি ২০২৬।`,
@@ -598,8 +601,7 @@ export default function UniversalJobWorkspace({
           minEducation: minEducation.trim(),
           govtFee: Number(govtFee) || 200
         }],
-        daysRemaining: 25,
-        featured: true,
+        featured: Boolean(job?.featured),
         isHot: false,
         audioSummary: `${title} - ${organization}-এ নতুন নিয়োগ বিজ্ঞপ্তি।`
       };
@@ -607,9 +609,8 @@ export default function UniversalJobWorkspace({
       const url = (!isNew && job?.id) ? `/api/admin/jobs/${job.id}` : '/api/admin/jobs';
       const method = (!isNew && job?.id) ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await fetchAdmin(url, {
         method,
-        headers: getAdminHeaders(),
         body: JSON.stringify(payload)
       });
 
@@ -1815,7 +1816,7 @@ export default function UniversalJobWorkspace({
                 <div className="bg-white rounded-3xl p-4 border border-slate-200 shadow-sm space-y-1.5 text-xs">
                   <span className="font-bold text-slate-800 flex items-center gap-1.5">
                     <Globe className="w-4 h-4 text-blue-600" />
-                    <span>গুগল সার্চ স্নsnippet প্রিভিউ</span>
+                    <span>গুগল সার্চ স্নিপেট প্রিভিউ</span>
                   </span>
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-0.5 font-sans">
                     <span className="text-[10px] text-slate-500 block truncate">
