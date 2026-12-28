@@ -28,18 +28,25 @@ export default function CentralAutomationManager() {
   const [togglingTaskId, setTogglingTaskId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const fetchAutomationData = async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const res = await fetchAdmin('/api/admin/automation/tasks');
       if (res.ok) {
         const data = await res.json();
         setTasks(data.tasks || []);
         setHistory(data.history || []);
         setOverview(data.overview || null);
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setLoadError(errData.message || errData.error || `অটোমেশন তথ্য লোড করা যায়নি (${res.status})`);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load automation tasks:', err);
+      setLoadError(err?.message || 'অটোমেশন তথ্য লোড করতে নেটওয়ার্ক সমস্যা হয়েছে।');
     } finally {
       setLoading(false);
     }
@@ -168,7 +175,7 @@ const safeBnTime = (raw?: string | null) => {
                 ? `${toBanglaNumber(overview.dailySyncRate)}%`
                 : history.length > 0
                 ? `${toBanglaNumber(Math.round((history.filter((h) => h.status === 'SUCCESS').length / history.length) * 100))}%`
-                : '১০০%'}
+                : '—'}
             </span>
           </div>
           <span className="text-[11px] text-slate-400 font-medium">স্বাভাবিক এক্সিকিউশন রেট</span>
@@ -191,6 +198,18 @@ const safeBnTime = (raw?: string | null) => {
       </div>
 
       {/* Action Toast Feedback */}
+      {loadError && (
+        <div className="p-3 rounded-xl text-xs font-bold flex items-center justify-between bg-rose-50 text-rose-900 border border-rose-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button type="button" onClick={fetchAutomationData} className="underline text-rose-700 hover:text-rose-900 cursor-pointer">
+            আবার চেষ্টা করুন
+          </button>
+        </div>
+      )}
+
       {feedback && (
         <div className={`p-3 rounded-xl text-xs font-bold flex items-center justify-between transition-all ${
           feedback.type === 'success' 
