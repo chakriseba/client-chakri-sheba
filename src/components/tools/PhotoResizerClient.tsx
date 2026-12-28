@@ -119,7 +119,7 @@ export default function PhotoResizerClient() {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, targetW, targetH);
 
-      // Cover crop to fill target dimensions cleanly without distortion
+      // Use contain + white padding for signatures (to prevent slicing edges), cover-crop for photos/docs
       const srcRatio = img.width / img.height;
       const dstRatio = targetW / targetH;
       let drawW = targetW;
@@ -127,12 +127,24 @@ export default function PhotoResizerClient() {
       let offsetX = 0;
       let offsetY = 0;
 
-      if (srcRatio > dstRatio) {
-        drawW = targetH * srcRatio;
-        offsetX = (targetW - drawW) / 2;
+      if (preset === 'teletalk-signature') {
+        if (srcRatio > dstRatio) {
+          drawW = targetW;
+          drawH = targetW / srcRatio;
+          offsetY = (targetH - drawH) / 2;
+        } else {
+          drawH = targetH;
+          drawW = targetH * srcRatio;
+          offsetX = (targetW - drawW) / 2;
+        }
       } else {
-        drawH = targetW / srcRatio;
-        offsetY = (targetH - drawH) / 2;
+        if (srcRatio > dstRatio) {
+          drawW = targetH * srcRatio;
+          offsetX = (targetW - drawW) / 2;
+        } else {
+          drawH = targetW / srcRatio;
+          offsetY = (targetH - drawH) / 2;
+        }
       }
 
       ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
@@ -154,12 +166,19 @@ export default function PhotoResizerClient() {
         setIsProcessing(false);
       }
     };
+    img.onerror = () => {
+      if (!cancelled) {
+        setOutputUrl(null);
+        setOutputKb(0);
+        setIsProcessing(false);
+      }
+    };
     img.src = sourceUrl;
 
     return () => {
       cancelled = true;
     };
-  }, [sourceUrl, width, height, maxKb, quality]);
+  }, [sourceUrl, width, height, maxKb, quality, preset]);
 
   const handleReset = () => {
     setSourceUrl(null);
