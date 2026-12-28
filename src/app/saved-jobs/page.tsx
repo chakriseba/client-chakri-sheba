@@ -16,39 +16,58 @@ import {
   ShieldCheck,
   Trash2
 } from 'lucide-react';
-import { storage } from '@/lib/store';
+import { storage, syncAuthFromServer } from '@/lib/store';
 import { fetchPublicJobs } from '@/services/jobs.service';
 import { JobCircular } from '@/types';
 import DeadlineCountdown from '@/components/shared/deadlines/DeadlineCountdown';
 
 export default function PublicSavedJobsPage() {
   const router = useRouter();
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [jobs, setJobs] = useState<JobCircular[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const auth = storage.getAuth();
-    if (auth.isLoggedIn && auth.role === 'candidate') {
-      setIsLoggedIn(true);
+    let active = true;
+
+    const loadGuestSaved = () => {
+      const localSaved = storage.getSavedJobIds();
+      setSavedIds(localSaved);
+
+      fetchPublicJobs()
+        .then(allJobs => {
+          if (active) setJobs(allJobs.filter(j => localSaved.includes(j.id)));
+        })
+        .catch(() => {
+          if (active) setJobs(storage.getJobs().filter(j => localSaved.includes(j.id)));
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
+    };
+
+    const currentAuth = storage.getAuth();
+    if (currentAuth.isLoggedIn && currentAuth.role === 'candidate') {
       router.replace('/dashboard/saved-jobs');
       return;
     }
 
-    const localSaved = storage.getSavedJobIds();
-    setSavedIds(localSaved);
-
-    fetchPublicJobs()
-      .then(allJobs => {
-        setJobs(allJobs.filter(j => localSaved.includes(j.id)));
+    syncAuthFromServer()
+      .then((syncedAuth) => {
+        if (!active) return;
+        if (syncedAuth.isLoggedIn && syncedAuth.role === 'candidate') {
+          router.replace('/dashboard/saved-jobs');
+          return;
+        }
+        loadGuestSaved();
       })
       .catch(() => {
-        setJobs(storage.getJobs().filter(j => localSaved.includes(j.id)));
-      })
-      .finally(() => {
-        setIsLoading(false);
+        if (active) loadGuestSaved();
       });
+
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   const handleRemoveLocal = (id: string) => {
