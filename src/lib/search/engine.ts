@@ -4,6 +4,7 @@ import { SearchParams, SearchResult, SearchFacets, SearchFacetItem } from '@/typ
 import { SearchScorer } from './scorer';
 import { SearchNormalizer } from './normalizer';
 import { JobTaxonomyClassifier } from '../taxonomy/classifier';
+import { BangladeshDateHelper } from '../feeds/timezone';
 import { CategoryRecord } from '@/types/taxonomy.types';
 
 export class SearchEngine {
@@ -187,7 +188,13 @@ export class SearchEngine {
       // Filter: Date Posted
       if (params.datePosted && params.datePosted !== 'all') {
         const now = Date.now();
-        const pubTime = job.publishedDate ? new Date(job.publishedDate).getTime() : 0;
+        const parsedIso = job.publishedDate ? BangladeshDateHelper.parseToIsoDate(job.publishedDate) : null;
+        const pubTime = parsedIso
+          ? new Date(`${parsedIso}T00:00:00+06:00`).getTime()
+          : job.publishedDate
+          ? new Date(job.publishedDate).getTime()
+          : NaN;
+        if (!Number.isFinite(pubTime)) return false;
         const diffDays = (now - pubTime) / (1000 * 60 * 60 * 24);
         if (params.datePosted === 'today' && diffDays > 1) return false;
         if (params.datePosted === '3days' && diffDays > 3) return false;
@@ -206,11 +213,19 @@ export class SearchEngine {
 
     // 4. Smart Sorting
     const sort = params.sort || (query ? 'relevance' : 'latest');
+    const compareDays = (aVal: unknown, bVal: unknown, dir: 'asc' | 'desc'): number => {
+      const aNum = typeof aVal === 'number' && Number.isFinite(aVal) ? aVal : null;
+      const bNum = typeof bVal === 'number' && Number.isFinite(bVal) ? bVal : null;
+      if (aNum === null && bNum === null) return 0;
+      if (aNum === null) return 1;
+      if (bNum === null) return -1;
+      return dir === 'asc' ? aNum - bNum : bNum - aNum;
+    };
     filtered.sort((a, b) => {
       switch (sort) {
         case 'relevance':
           if (b.score !== a.score) return b.score - a.score;
-          return a.job.daysRemaining - b.job.daysRemaining;
+          return compareDays(a.job.daysRemaining, b.job.daysRemaining, 'asc');
 
         case 'latest':
           return (b.job.publishedDate || '').localeCompare(a.job.publishedDate || '');
@@ -219,10 +234,10 @@ export class SearchEngine {
           return (a.job.publishedDate || '').localeCompare(b.job.publishedDate || '');
 
         case 'deadline_soon':
-          return a.job.daysRemaining - b.job.daysRemaining;
+          return compareDays(a.job.daysRemaining, b.job.daysRemaining, 'asc');
 
         case 'deadline_later':
-          return b.job.daysRemaining - a.job.daysRemaining;
+          return compareDays(a.job.daysRemaining, b.job.daysRemaining, 'desc');
 
         case 'org_asc':
           return (a.job.organization || '').localeCompare(b.job.organization || '');
