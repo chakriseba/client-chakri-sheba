@@ -2163,29 +2163,6 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                     </div>
                   )}
                 </div>
-
-                {/* Readiness Checklist */}
-                <div className="pt-3 border-t border-slate-100 space-y-2 text-xs">
-                  <div className="text-[11px] font-semibold text-slate-500">প্রস্তুতি স্ট্যাটাস</div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-600">প্রোফাইল তথ্য</span>
-                    <span className="font-semibold text-slate-900">
-                      {userProfile?.fatherName && userProfile?.nid ? 'সম্পূর্ণ' : 'আংশিক'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-600">ছবি (৩০০×৩০০)</span>
-                    <span className="font-semibold text-slate-900">
-                      {isLoadingDocs ? 'যাচাই হচ্ছে...' : photoPreviewSrc ? 'প্রস্তুত' : 'নেই'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-600">স্বাক্ষর (৩০০×৮০)</span>
-                    <span className="font-semibold text-slate-900">
-                      {isLoadingDocs ? 'যাচাই হচ্ছে...' : signaturePreviewSrc ? 'প্রস্তুত' : 'নেই'}
-                    </span>
-                  </div>
-                </div>
               </div>
             </div>
           </form>
