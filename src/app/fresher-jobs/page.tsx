@@ -5,6 +5,15 @@ import JobListingView from '@/components/jobs_components/JobListingView';
 export const metadata: Metadata = {
   title: 'অভিজ্ঞতাহীন / ফ্রেশারদের চাকরি ২০২৬ (Fresher Jobs) | চাকরি সেবা',
   description: 'সদ্য পাসকৃত গ্র্যাজুয়েটদের জন্য কোনো পূর্ব অভিজ্ঞতা ছাড়াই আবেদনের সুযোগ।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/fresher-jobs' },
+  openGraph: {
+    title: 'অভিজ্ঞতাহীন / ফ্রেশারদের চাকরি ২০২৬ (Fresher Jobs) | চাকরি সেবা',
+    description: 'সদ্য পাসকৃত গ্র্যাজুয়েটদের জন্য কোনো পূর্ব অভিজ্ঞতা ছাড়াই আবেদনের সুযোগ।',
+    url: 'https://job-portal.moshiur.pro/fresher-jobs',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default function Page() {
