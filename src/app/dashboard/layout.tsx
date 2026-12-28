@@ -95,6 +95,7 @@ function getNavSections(unreadCount: number): { sectionTitle: string; items: Sid
       items: [
         { title: 'আমার ওয়ালেট', href: '/dashboard/wallet' },
         { title: 'লেনদেন হিস্ট্রি', href: '/dashboard/transactions' },
+        { title: 'সাপোর্ট ও টিকেট', href: '/dashboard/support' },
         { title: 'অ্যাকাউন্ট সেটিংস', href: '/dashboard/settings' }
       ]
     }
@@ -216,9 +217,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     };
 
     const handleNotifsChange = () => {
-      const notifs = storage.getNotifications();
-      const unread = notifs.filter(n => !n.read).length;
-      setUnreadNotifsCount(unread);
+      queryClient.invalidateQueries({ queryKey: ['candidate', 'notifications'] });
     };
 
     window.addEventListener('cs_user_changed', handleUserChange);
@@ -268,14 +267,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     formData.append('docTitle', 'প্রার্থীর ছবি');
     formData.append('file', file);
     try {
-      const headers: Record<string, string> = {};
-      if (typeof window !== 'undefined') {
-        const token = localStorage.getItem('cs_access_token') || localStorage.getItem('accessToken');
-        if (token) headers['Authorization'] = `Bearer ${token}`;
+      const sessionRes = await fetchWithAuth('/api/auth/me', { method: 'GET', cache: 'no-store' });
+      if (!sessionRes.ok) {
+        showAlert('আপনার সেশন শেষ হয়ে গেছে। অনুগ্রহ করে পুনরায় লগইন করুন।');
+        return;
       }
       const res = await fetchWithAuth('/api/candidate/upload-document', {
         method: 'POST',
-        headers,
         body: formData,
       });
       const raw = await res.text();
