@@ -8,6 +8,15 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: 'এইচএসসি পাসে সরকারি চাকরি ২০২৬ (HSC Pass Jobs) | চাকরি সেবা',
   description: 'উচ্চ মাধ্যমিক (এইচএসসি/আলিম/সমমান) পাসে আবেদনযোগ্য ১১তম থেকে ১৬তম গ্রেডের চাকরি।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/jobs/hsc-pass' },
+  openGraph: {
+    title: 'এইচএসসি পাসে সরকারি চাকরি ২০২৬ (HSC Pass Jobs) | চাকরি সেবা',
+    description: 'উচ্চ মাধ্যমিক (এইচএসসি/আলিম/সমমান) পাসে আবেদনযোগ্য ১১তম থেকে ১৬তম গ্রেডের চাকরি।',
+    url: 'https://job-portal.moshiur.pro/jobs/hsc-pass',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default async function Page() {
