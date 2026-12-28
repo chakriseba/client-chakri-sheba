@@ -37,7 +37,7 @@ export default async function DailyJobsDirectoryPage() {
 
   // Quick dates for popular dates with jobs
   const topPopulatedDates = archives
-    .filter(a => a.jobCount > 0 && a.date !== todayInfo.isoDate)
+    .filter(a => a.jobCount > 0 && a.date !== todayInfo.isoDate && a.date !== yesterdayIso)
     .slice(0, 5)
     .map(a => ({
       date: a.date,
