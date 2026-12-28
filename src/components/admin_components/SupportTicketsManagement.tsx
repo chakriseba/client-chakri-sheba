@@ -21,7 +21,7 @@ import {
   X
 } from 'lucide-react';
 import { ContactMessageItem } from '@/types';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { toBanglaNumber } from '@/lib/utils';
 
 export default function SupportTicketsManagement() {
@@ -42,32 +42,38 @@ export default function SupportTicketsManagement() {
     closed: 0
   });
 
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const fetchTickets = async () => {
     setIsLoading(true);
+    setErrorMsg(null);
     try {
-      const url = statusFilter && statusFilter !== 'all' 
-        ? `/api/admin/support-tickets?status=${statusFilter}` 
+      const url = statusFilter && statusFilter !== 'all'
+        ? `/api/admin/support-tickets?status=${statusFilter}`
         : '/api/admin/support-tickets';
-      const res = await fetch(url, { headers: getAdminHeaders() });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && Array.isArray(data.tickets)) {
-          setTickets(data.tickets);
-          if (data.counts) {
-            setCounts(data.counts);
-          } else {
-            setCounts({
-              total: data.tickets.length,
-              new: data.tickets.filter((t: any) => t.status === 'new' || t.status === 'unread').length,
-              in_progress: data.tickets.filter((t: any) => t.status === 'in_progress').length,
-              replied: data.tickets.filter((t: any) => t.status === 'replied').length,
-              closed: data.tickets.filter((t: any) => t.status === 'closed').length,
-            });
-          }
+      const res = await fetchAdmin(url);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || errData.message || `টিকেট লোড ব্যর্থ হয়েছে (${res.status})`);
+      }
+      const data = await res.json();
+      if (data.success && Array.isArray(data.tickets)) {
+        setTickets(data.tickets);
+        if (data.counts) {
+          setCounts(data.counts);
+        } else {
+          setCounts({
+            total: data.tickets.length,
+            new: data.tickets.filter((t: any) => t.status === 'new' || t.status === 'unread').length,
+            in_progress: data.tickets.filter((t: any) => t.status === 'in_progress').length,
+            replied: data.tickets.filter((t: any) => t.status === 'replied').length,
+            closed: data.tickets.filter((t: any) => t.status === 'closed').length,
+          });
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to fetch support tickets', err);
+      setErrorMsg(err?.message || 'টিকেট তালিকা লোড করতে সমস্যা হয়েছে।');
     } finally {
       setIsLoading(false);
     }
@@ -81,18 +87,18 @@ export default function SupportTicketsManagement() {
     setIsUpdating(true);
     setActionMsg(null);
     try {
-      const res = await fetch('/api/admin/support-tickets', {
+      const res = await fetchAdmin('/api/admin/support-tickets', {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           id,
           status: newStatus,
-          replyNotes: replyNotes.trim() || undefined
+          replyNotes: replyNotes.trim(),
         })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         setActionMsg(`টিকেট ${id} এর স্ট্যাটাস '${newStatus}' এ সফলভাবে আপডেট হয়েছে!`);
+        setTimeout(() => setActionMsg(null), 4000);
         setSelectedTicket(null);
         setReplyNotes('');
         await fetchTickets();
@@ -110,12 +116,12 @@ export default function SupportTicketsManagement() {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
-      t.id.toLowerCase().includes(q) ||
-      t.name.toLowerCase().includes(q) ||
-      t.phone.toLowerCase().includes(q) ||
-      (t.email && t.email.toLowerCase().includes(q)) ||
-      t.subject.toLowerCase().includes(q) ||
-      t.message.toLowerCase().includes(q)
+      String(t.id || '').toLowerCase().includes(q) ||
+      String(t.name || '').toLowerCase().includes(q) ||
+      String(t.phone || '').toLowerCase().includes(q) ||
+      String(t.email || '').toLowerCase().includes(q) ||
+      String(t.subject || '').toLowerCase().includes(q) ||
+      String(t.message || '').toLowerCase().includes(q)
     );
   });
 
@@ -125,7 +131,7 @@ export default function SupportTicketsManagement() {
       case 'unread':
         return <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200"><Clock className="w-3 h-3" /> নতুন টিকেট</span>;
       case 'in_progress':
-        return <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-100 text-sky-800 border border-sky-200"><RefreshCw className="w-3 h-3 animate-spin" /> সমাধান চলমান</span>;
+        return <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-100 text-sky-800 border border-sky-200"><RefreshCw className="w-3 h-3" /> সমাধান চলমান</span>;
       case 'replied':
         return <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"><Send className="w-3 h-3" /> উত্তর প্রেরিত</span>;
       case 'closed':
@@ -185,6 +191,13 @@ export default function SupportTicketsManagement() {
           <div className="text-2xl font-black text-slate-800 mt-1">{toBanglaNumber(counts.closed)}</div>
         </div>
       </div>
+
+      {errorMsg && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 p-4 rounded-2xl flex items-center gap-3 text-xs sm:text-sm font-semibold">
+          <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
 
       {actionMsg && (
         <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 p-4 rounded-2xl flex items-center gap-3 text-xs sm:text-sm font-semibold">
@@ -319,6 +332,7 @@ export default function SupportTicketsManagement() {
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 space-y-6 shadow-2xl relative my-8">
             <button
+              type="button"
               onClick={() => setSelectedTicket(null)}
               className="absolute right-5 top-5 p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700"
             >
