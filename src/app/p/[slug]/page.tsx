@@ -28,11 +28,18 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     };
   }
 
+  const rawCanonical = String(page.slug || '').trim();
+  const canonicalPath = rawCanonical
+    ? rawCanonical.startsWith('/')
+      ? rawCanonical
+      : `/p/${rawCanonical}`
+    : `/p/${rawSlug}`;
+
   return {
     title: page.metaTitle || `${page.title} | চাকরি সেবা`,
     description: page.metaDescription || `${page.title} — চাকরি সেবা প্ল্যাটফর্মের অফিসিয়াল পেজ।`,
     alternates: {
-      canonical: page.slug || `/p/${rawSlug}`
+      canonical: canonicalPath
     },
     openGraph: {
       title: page.metaTitle || page.title,
