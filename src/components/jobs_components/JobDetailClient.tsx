@@ -453,28 +453,50 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
     return String(num).replace(/\d/g, (d) => bnNums[parseInt(d, 10)]);
   };
 
-  // Safe Date parser for Bengali/English cutoff dates
+  // Safe Date parser for Bengali/English cutoff dates (DD/MM/YYYY before Date())
   const parseCutoffDate = (dateStr?: string): Date => {
     if (!dateStr) return new Date(2026, 11, 31);
-    try {
-      const d = new Date(dateStr);
-      if (!isNaN(d.getTime())) return d;
-    } catch {}
+    const normalized = toEnDigits(dateStr).trim();
 
-    const normalized = toEnDigits(dateStr);
+    // Check DD/MM/YYYY or DD-MM-YYYY first to avoid US MM/DD/YYYY misparsing
+    const dmyMatch = normalized.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (dmyMatch) {
+      const day = parseInt(dmyMatch[1], 10);
+      const month = parseInt(dmyMatch[2], 10) - 1;
+      const year = parseInt(dmyMatch[3], 10);
+      const parsed = new Date(year, month, day);
+      if (!isNaN(parsed.getTime()) && parsed.getFullYear() === year && parsed.getMonth() === month && parsed.getDate() === day) {
+        return parsed;
+      }
+    }
+
+    // Check YYYY-MM-DD
+    const isoMatch = normalized.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (isoMatch) {
+      const year = parseInt(isoMatch[1], 10);
+      const month = parseInt(isoMatch[2], 10) - 1;
+      const day = parseInt(isoMatch[3], 10);
+      const parsed = new Date(year, month, day);
+      if (!isNaN(parsed.getTime())) return parsed;
+    }
+
+    // Check Bangla/English month names before generic Date()
     const bnMonths = BANGLA_MONTHS;
     const enMonths = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-    
     const tokens = normalized.split(/\s+/);
     let day = 1;
-    let month = 11;
+    let month = -1;
     let year = 2026;
+    let hasDay = false;
 
     for (const token of tokens) {
       const num = parseInt(token, 10);
       if (!isNaN(num)) {
         if (num > 1900 && num < 2100) year = num;
-        else if (num >= 1 && num <= 31) day = num;
+        else if (num >= 1 && num <= 31 && !hasDay) {
+          day = num;
+          hasDay = true;
+        }
       } else {
         const mIdx = bnMonths.findIndex(m => token.includes(m));
         if (mIdx !== -1) month = mIdx;
@@ -484,7 +506,15 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
         }
       }
     }
-    return new Date(year, month, day);
+    if (month !== -1) {
+      return new Date(year, month, day);
+    }
+
+    try {
+      const d = new Date(normalized);
+      if (!isNaN(d.getTime())) return d;
+    } catch {}
+    return new Date(year, 11, day);
   };
 
   // Calculate Age dynamically
@@ -514,7 +544,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
       months += 12;
     }
 
-    const baseMaxAge = Number(job.maxAge ?? 30);
+    const baseMaxAge = Number(job.maxAge ?? 32);
     const maxAllowedAge = selectedQuota === 'general' ? baseMaxAge : Math.max(baseMaxAge, 32);
     const minAllowedAge = Number(job.minAge ?? 18);
 
@@ -593,18 +623,19 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
     }
   };
 
+  const safeServiceFee = Number.isFinite(Number(job.serviceFee)) ? Number(job.serviceFee) : 50;
   const selectedPosition = selectedPosIndex !== null ? positions[selectedPosIndex] : null;
-  const activeGovtFee = selectedPosition ? (selectedPosition.govtFee ?? job.govtFee ?? 200) : null;
-  const activeTotalFee = activeGovtFee !== null ? activeGovtFee + job.serviceFee : null;
+  const activeGovtFee = selectedPosition ? (selectedPosition.govtFee ?? job.govtFee ?? 0) : null;
+  const activeTotalFee = activeGovtFee !== null ? activeGovtFee + safeServiceFee : null;
 
-  const minTotalFee = minGovtFee + job.serviceFee;
-  const maxTotalFee = maxGovtFee + job.serviceFee;
+  const minTotalFee = minGovtFee + safeServiceFee;
+  const maxTotalFee = maxGovtFee + safeServiceFee;
 
   const staticExpired = Boolean(
     (job as any).status === 'EXPIRED' ||
     (job as any).publicationStatus === 'EXPIRED' ||
     (job as any).status === 'CLOSED' ||
-    (job.deadline && (job.deadline.includes('সমাপ্ত') || job.deadline.includes('শেষ')))
+    (job.deadline && /(সমাপ্ত|সময়\s*শেষ|সময়\s*শেষ|মেয়াদ\s*শেষ|মেয়াদ\s*শেষ|বন্ধ\s*হয়ে|বন্ধ\s*হয়ে|expired|closed)/i.test(job.deadline))
   );
   const [isExpired, setIsExpired] = useState<boolean>(staticExpired);
 
@@ -830,7 +861,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
               <JobLogo logo={job.logo} organization={job.organization} size="lg" />
               <div className="min-w-0">
                 <Link 
-                  href={`/organizations/${encodeURIComponent(job.organization)}`}
+                  href={`/organizations/${encodeURIComponent((job as any).organizationSlug || job.organization)}`}
                   className="hover:text-emerald-950 hover:underline inline-flex items-center gap-1.5 transition-colors"
                   title="এই প্রতিষ্ঠানের সকল সার্কুলার দেখুন"
                 >
@@ -926,8 +957,8 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                       ? [{ value: '', label: `সকল পদ / খরচের রেঞ্জ (৳${toBn(minTotalFee)} - ৳${toBn(maxTotalFee)})` }]
                       : []),
                     ...positions.map((pos: JobPosition, idx: number) => {
-                      const pGovtFee = pos.govtFee ?? job.govtFee ?? 200;
-                      const pTotal = pGovtFee + job.serviceFee;
+                      const pGovtFee = pos.govtFee ?? job.govtFee ?? 0;
+                      const pTotal = pGovtFee + safeServiceFee;
                       return {
                         value: String(idx),
                         label: `${pos.title} (${pos.grade}) — মোট ৳${toBn(pTotal)}`,
@@ -1022,8 +1053,8 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                           ? [{ value: '', label: `সকল পদ / খরচের রেঞ্জ (৳${toBn(minTotalFee)} - ৳${toBn(maxTotalFee)})` }]
                           : []),
                         ...positions.map((pos: JobPosition, idx: number) => {
-                          const pGovtFee = pos.govtFee ?? job.govtFee ?? 200;
-                          const pTotal = pGovtFee + job.serviceFee;
+                          const pGovtFee = pos.govtFee ?? job.govtFee ?? 0;
+                          const pTotal = pGovtFee + safeServiceFee;
                           return {
                             value: String(idx),
                             label: `${pos.title} (${pos.grade}) — মোট ৳${toBn(pTotal)}`,
@@ -1059,11 +1090,11 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
 
                     <div className="text-[11px] text-slate-500">
                       {selectedPosition ? (
-                        <>(সরকারি ফি ৳{toBn(activeGovtFee!)} + টিম চার্জ ৳{toBn(job.serviceFee)})</>
+                        <>(সরকারি ফি ৳{toBn(activeGovtFee!)} + টিম চার্জ ৳{toBn(safeServiceFee)})</>
                       ) : hasVariableFee ? (
-                        <>(সরকারি ফি ৳{toBn(minGovtFee)} - ৳{toBn(maxGovtFee)} + টিম চার্জ ৳{toBn(job.serviceFee)})</>
+                        <>(সরকারি ফি ৳{toBn(minGovtFee)} - ৳{toBn(maxGovtFee)} + টিম চার্জ ৳{toBn(safeServiceFee)})</>
                       ) : (
-                        <>(সরকারি ফি ৳{toBn(minGovtFee)} + টিম চার্জ ৳{toBn(job.serviceFee)})</>
+                        <>(সরকারি ফি ৳{toBn(minGovtFee)} + টিম চার্জ ৳{toBn(safeServiceFee)})</>
                       )}
                     </div>
                   </>
@@ -1164,7 +1195,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
           const hasNegReason = failedItems.length > 0;
           const needsProfileUpdate = userEvaluation.status === 'not_eligible' || userEvaluation.status === 'need_info' || hasNegReason;
           const firstNegReason = failedItems[0]?.text || '';
-          const headerFixHref = resolveAuditFixUrl(firstNegReason);
+          void firstNegReason;
           return (
           <div className="mt-5 sm:mt-8 pt-4 sm:pt-6 border-t border-slate-100">
             <div className={`p-3.5 sm:p-6 rounded-2xl sm:rounded-3xl border shadow-xs transition-all duration-300 ${
@@ -1299,7 +1330,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
           </p>
         ) : (
           <p className="text-[16px] text-slate-800 leading-relaxed font-normal">
-            <strong className="font-bold text-slate-950">{job.organization}</strong> সম্প্রতি ২০২৬ সালের নতুন নিয়োগ বিজ্ঞপ্তি প্রকাশ করেছে। এই সার্কুলারে <strong className="font-bold text-emerald-900">{gradePhrase}</strong> <strong className="font-bold text-slate-950">{job.title}</strong> পদে মোট <strong className="font-bold text-emerald-800">{toBn(job.totalPosts)} টি শূন্যপদে</strong> জনবল নিয়োগ দেওয়া হবে। আবেদনের জন্য প্রার্থীদের স্বীকৃত বিশ্ববিদ্যালয় বা শিক্ষা বোর্ড থেকে ন্যূনতম <strong className="font-bold text-slate-900">{job.minEducation}</strong> থাকতে হবে। সাধারণ প্রার্থীদের বয়স <strong className="font-bold text-slate-900">{toBn(job.minAge ?? 18)} হতে {toBn(job.maxAge ?? 30)} বছর</strong> হতে হবে এবং বীর মুক্তিযোদ্ধা কোটার ক্ষেত্রে বয়স ৩২ বছর পর্যন্ত প্রযোজ্য। নির্বাচিত প্রার্থীদের {salaryPhrase} ও বাড়িভাড়া, চিকিৎসা ভাতাসহ যাবতীয় সরকারি সুযোগ-সুবিধা প্রদান করা হবে। আগ্রহী নারী ও পুরুষ উভয় প্রার্থী আগামী <strong className="font-bold text-rose-700">{formattedDeadline}</strong> তারিখের মধ্যে অফিশিয়াল ওয়েবসাইট {resolvedOfficialLink ? <strong className="font-bold text-blue-700">{resolvedOfficialLink}</strong> : 'বা নির্ধারিত পোর্টাল'} এর মাধ্যমে অনলাইনে আবেদন সম্পন্ন করতে পারবেন।
+            <strong className="font-bold text-slate-950">{job.organization}</strong> সম্প্রতি ২০২৬ সালের নতুন নিয়োগ বিজ্ঞপ্তি প্রকাশ করেছে। এই সার্কুলারে <strong className="font-bold text-emerald-900">{gradePhrase}</strong> <strong className="font-bold text-slate-950">{job.title}</strong> পদে মোট <strong className="font-bold text-emerald-800">{toBn(job.totalPosts)} টি শূন্যপদে</strong> জনবল নিয়োগ দেওয়া হবে। আবেদনের জন্য প্রার্থীদের স্বীকৃত বিশ্ববিদ্যালয় বা শিক্ষা বোর্ড থেকে ন্যূনতম <strong className="font-bold text-slate-900">{job.minEducation}</strong> থাকতে হবে। সাধারণ প্রার্থীদের বয়স <strong className="font-bold text-slate-900">{toBn(job.minAge ?? 18)} হতে {toBn(job.maxAge ?? 32)} বছর</strong> হতে হবে এবং বীর মুক্তিযোদ্ধা কোটার ক্ষেত্রে বয়স ৩২ বছর পর্যন্ত প্রযোজ্য। নির্বাচিত প্রার্থীদের {salaryPhrase} ও বাড়িভাড়া, চিকিৎসা ভাতাসহ যাবতীয় সরকারি সুযোগ-সুবিধা প্রদান করা হবে। আগ্রহী নারী ও পুরুষ উভয় প্রার্থী আগামী <strong className="font-bold text-rose-700">{formattedDeadline}</strong> তারিখের মধ্যে অফিশিয়াল ওয়েবসাইট {resolvedOfficialLink ? <strong className="font-bold text-blue-700">{resolvedOfficialLink}</strong> : 'বা নির্ধারিত পোর্টাল'} এর মাধ্যমে অনলাইনে আবেদন সম্পন্ন করতে পারবেন।
           </p>
         )}
       </section>
@@ -1359,7 +1390,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 <td className="sm:w-2/3 px-4 py-2.5 sm:py-3 font-medium text-slate-900">
                   {isPrivateJob
                     ? `বয়সসীমা: ${toBn(job.minAge ?? 18)} হতে ${toBn(job.maxAge ?? 35)} বছর • অভিজ্ঞতা: ${jobExperience}`
-                    : <>সাধারণ প্রার্থী: {toBn(job.minAge ?? 18)} হতে {toBn(job.maxAge ?? 30)} বছর (কোটা প্রার্থীদের ক্ষেত্রে ৩২ বছর পর্যন্ত শিথিলযোগ্য) • <strong>কাট-অফ ডেট: {formattedCutoff}</strong></>}
+                    : <>সাধারণ প্রার্থী: {toBn(job.minAge ?? 18)} হতে {toBn(job.maxAge ?? 32)} বছর (কোটা প্রার্থীদের ক্ষেত্রে ৩২ বছর পর্যন্ত শিথিলযোগ্য) • <strong>কাট-অফ ডেট: {formattedCutoff}</strong></>}
                 </td>
               </tr>
 
@@ -1377,7 +1408,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                   ৭. আবেদনের শুরুর তারিখ ও শেষ সময়
                 </th>
                 <td className="sm:w-2/3 px-4 py-2.5 sm:py-3 font-medium text-slate-900">
-                  শুরুর তারিখ: <strong>{formattedStart}</strong> • শেষ তারিখ: <strong className="text-rose-700">{formattedDeadline}</strong> (বাকি আছে {toBn(job.daysRemaining)} দিন)
+                  শুরুর তারিখ: <strong>{formattedStart}</strong> • শেষ তারিখ: <strong className="text-rose-700">{formattedDeadline}</strong> ({isExpired ? 'আবেদনের সময় শেষ' : `বাকি আছে ${toBn(job.daysRemaining)} দিন`})
                 </td>
               </tr>
 
@@ -1864,6 +1895,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
             </div>
 
             <div className="flex items-center gap-2">
+              {officialPdfUrl && (
               <a
                 href={officialPdfUrl}
                 download={`${job.organization || 'ChakriSheba'}-Circular.pdf`}
@@ -1873,6 +1905,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 <Download className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">PDF ডাউনলোড</span>
               </a>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -2037,10 +2070,18 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
               question: 'শিক্ষা জীবনে কোনো পর্যায়ে ৩য় বিভাগ থাকলে কি আবেদন করা যাবে?',
               answer: (
                 <span>
-                  না, {job.organization}-এর অফিশিয়াল নিয়োগ নীতিমালা অনুযায়ী শিক্ষাজীবনে কোনো পর্যায়ে ৩য় বিভাগ/শ্রেণি বা সমমানের সিজিপিএ গ্রহণযোগ্য হবে না। সকল স্তরে ন্যূনতম ২য় বিভাগ বা সমমানের ফল থাকতে হবে।
+                  {isPrivateJob || job.allowThirdDivision === true
+                    ? `এই বিজ্ঞপ্তিতে শিক্ষাগত যোগ্যতায় ৩য় বিভাগ/শ্রেণি সম্পর্কে নির্দিষ্ট কোনো নিষেধাজ্ঞা উল্লেখ নেই; অনুগ্রহ করে মূল সার্কুলারের শর্তাবলী যাচাই করে নিন।`
+                    : job.allowThirdDivision === false
+                    ? `না, ${job.organization}-এর অফিশিয়াল নিয়োগ নীতিমালা অনুযায়ী শিক্ষাজীবনে কোনো পর্যায়ে ৩য় বিভাগ/শ্রেণি বা সমমানের সিজিপিএ গ্রহণযোগ্য হবে না। সকল স্তরে ন্যূনতম ২য় বিভাগ বা সমমানের ফল থাকতে হবে।`
+                    : `${job.organization}-এর মূল বিজ্ঞপ্তির শর্তাবলী অনুযায়ী শিক্ষাগত যোগ্যতার ন্যূনতম মানদণ্ড যাচাই করে আবেদন করুন।`}
                 </span>
               ),
-              rawAnswer: `${job.organization}-এর নীতিমালা অনুযায়ী কোনো পর্যায়ে ৩য় বিভাগ/শ্রেণি গ্রহণযোগ্য নয়।`
+              rawAnswer: isPrivateJob || job.allowThirdDivision === true
+                ? `মূল সার্কুলারের শর্তাবলী অনুযায়ী শিক্ষাগত যোগ্যতা যাচাই করে নিন।`
+                : job.allowThirdDivision === false
+                ? `${job.organization}-এর নীতিমালা অনুযায়ী কোনো পর্যায়ে ৩য় বিভাগ/শ্রেণি গ্রহণযোগ্য নয়।`
+                : `${job.organization}-এর মূল বিজ্ঞপ্তির শর্তাবলী অনুযায়ী যোগ্যতা যাচাই করুন।`
             },
             {
               id: 2,
@@ -2049,12 +2090,14 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 <span>
                   {isPrivateJob
                     ? `প্রতিষ্ঠানের অফিশিয়াল লিংক বা ইমেইলে নিজে আবেদন করলে কোনো ফি লাগে না (৳০)। তবে আপনি চাইলে চাকরি সেবার মাধ্যমে মাত্র ৳${toBn(privateAssistedFee)} টাকা সার্ভিস চার্জে সিভি ও কভার লেটারসহ আবেদন করাতে পারবেন।`
-                    : `সরকারি পরীক্ষার ফি ৳${toBn(job.govtFee)} টাকা। আবেদনপত্র দাখিলের পর প্রাপ্ত User ID ব্যবহার করে টেলিটক প্রিপেইড সিম থেকে ৭২ ঘণ্টার মধ্যে দুটি SMS এর মাধ্যমে ফি পরিশোধ করতে হবে। চাকরি সেবার মাধ্যমে ১-ক্লিকে আবেদন করলে আমাদের টিম সরাসরি ফি প্রদান সম্পন্ন করে স্লিপ ড্যাশবোর্ডে প্রদান করে।`}
+                    : (job.category === 'bank' || String((job as any).submissionChannel || '').toLowerCase() === 'external')
+                    ? `আবেদন ফি ৳${toBn(job.govtFee ?? 0)} টাকা। প্রতিষ্ঠানের অফিশিয়াল ওয়েবসাইট/পোর্টালের নির্দেশনা অনুযায়ী নির্ধারিত মোবাইল ব্যাংকিং বা অনলাইন পেমেন্ট মাধ্যমে ফি পরিশোধ করতে হবে। চাকরি সেবার মাধ্যমে আবেদন করলে আমাদের টিম ফি পরিশোধ সম্পন্ন করে স্লিপ ড্যাশবোর্ডে প্রদান করে।`
+                    : `সরকারি পরীক্ষার ফি ৳${toBn(job.govtFee ?? 0)} টাকা। আবেদনপত্র দাখিলের পর প্রাপ্ত নির্দেশনা অনুযায়ী টেলিটক বা নির্ধারিত পেমেন্ট মাধ্যম ব্যবহার করে ৭২ ঘণ্টার মধ্যে ফি পরিশোধ করতে হবে। চাকরি সেবার মাধ্যমে ১-ক্লিকে আবেদন করলে আমাদের টিম সরাসরি ফি প্রদান সম্পন্ন করে স্লিপ ড্যাশবোর্ডে প্রদান করে।`}
                 </span>
               ),
               rawAnswer: isPrivateJob
                 ? `নিজে আবেদন ফ্রি (৳০), এবং সার্ভিস চার্জ ৳${toBn(privateAssistedFee)} টাকা।`
-                : `সরকারি পরীক্ষার ফি ৳${toBn(job.govtFee)} টাকা, যা টেলিটক সিমের মাধ্যমে ৭২ ঘণ্টার মধ্যে প্রদেয়।`
+                : `আবেদন ফি ৳${toBn(job.govtFee ?? 0)} টাকা, যা নির্ধারিত পেমেন্ট মাধ্যমে প্রদেয়।`
             },
             {
               id: 3,
@@ -2063,12 +2106,12 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 <span>
                   {isPrivateJob
                     ? `প্রার্থীদের বয়স ${toBn(job.minAge ?? 18)} হতে ${toBn(job.maxAge ?? 35)} বছরের মধ্যে হতে হবে এবং পদের চাহিদা অনুযায়ী অভিজ্ঞতা (${jobExperience}) প্রযোজ্য হবে।`
-                    : `সাধারণ প্রার্থীদের বয়স ${toBn(job.minAge ?? 18)} হতে ${toBn(job.maxAge ?? 30)} বছর হতে হবে। তবে বীর মুক্তিযোদ্ধা/শহীদ মুক্তিযোদ্ধার সন্তান এবং শারীরিক প্রতিবন্ধী প্রার্থীদের ক্ষেত্রে বয়সসীমা ৩২ বছর পর্যন্ত শিথিলযোগ্য।`}
+                    : `সাধারণ প্রার্থীদের বয়স ${toBn(job.minAge ?? 18)} হতে ${toBn(job.maxAge ?? 32)} বছর হতে হবে। তবে বীর মুক্তিযোদ্ধা/শহীদ মুক্তিযোদ্ধার সন্তান এবং শারীরিক প্রতিবন্ধী প্রার্থীদের ক্ষেত্রে বয়সসীমা ৩২ বছর পর্যন্ত শিথিলযোগ্য।`}
                 </span>
               ),
               rawAnswer: isPrivateJob
                 ? `প্রার্থীদের বয়স ${toBn(job.minAge ?? 18)} হতে ${toBn(job.maxAge ?? 35)} বছর এবং অভিজ্ঞতা (${jobExperience}) প্রযোজ্য।`
-                : `সাধারণ প্রার্থীদের বয়স ${toBn(job.minAge ?? 18)} হতে ${toBn(job.maxAge ?? 30)} বছর এবং কোটা প্রার্থীদের ক্ষেত্রে ৩২ বছর পর্যন্ত প্রযোজ্য।`
+                : `সাধারণ প্রার্থীদের বয়স ${toBn(job.minAge ?? 18)} হতে ${toBn(job.maxAge ?? 32)} বছর এবং কোটা প্রার্থীদের ক্ষেত্রে ৩২ বছর পর্যন্ত প্রযোজ্য।`
             }
           ].map((item, idx) => {
             const isOpen = openFaqIndex === item.id;
@@ -2200,7 +2243,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
         <div className="space-y-0.5 min-w-0">
           <div className="text-[11px] font-bold text-rose-600 flex items-center gap-1">
             <Clock className="w-3 h-3" />
-            <span>{toBn(job.daysRemaining)} দিন বাকি</span>
+            <span>{isExpired ? 'আবেদনের সময় শেষ' : `${toBn(job.daysRemaining)} দিন বাকি`}</span>
             {selectedPosition && (
               <span className="text-slate-500 font-normal">| {selectedPosition.grade}</span>
             )}
@@ -2308,8 +2351,8 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {positions.map((pos: JobPosition, idx: number) => {
-                      const pGovtFee = pos.govtFee ?? job.govtFee ?? 200;
-                      const pTotal = pGovtFee + job.serviceFee;
+                      const pGovtFee = pos.govtFee ?? job.govtFee ?? 0;
+                      const pTotal = pGovtFee + safeServiceFee;
                       const isSelected = selectedPosIndex === idx;
                       return (
                         <tr key={idx} className={isSelected ? 'bg-emerald-50/80 font-semibold' : 'hover:bg-slate-50'}>
@@ -2321,7 +2364,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                           </td>
                           <td className="p-3 text-center font-bold text-slate-700">{toBn(pos.posts)} টি</td>
                           <td className="p-3 text-right font-mono font-bold text-slate-800">৳{toBn(pGovtFee)}</td>
-                          <td className="p-3 text-right font-mono text-slate-600">৳{toBn(job.serviceFee)}</td>
+                          <td className="p-3 text-right font-mono text-slate-600">৳{toBn(safeServiceFee)}</td>
                           <td className="p-3 text-right font-mono font-black text-emerald-800 text-sm">৳{toBn(pTotal)}</td>
                           <td className="p-3 text-center">
                             <button
@@ -2400,7 +2443,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
 
               <div className="grid grid-cols-2 gap-2.5">
                 <a
-                  href={`https://facebook.com/sharer/sharer.php?u=${encodeURIComponent(`https://job-portal.moshiur.pro/jobs/${job.id}`)}`}
+                  href={`https://facebook.com/sharer/sharer.php?u=${encodeURIComponent(`https://job-portal.moshiur.pro/jobs/${encodeURIComponent(job.slug || job.id)}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="py-2.5 px-3 bg-blue-50 hover:bg-blue-100 text-[#1877F2] font-bold text-xs rounded-xl border border-blue-200 flex items-center justify-center gap-2 transition-colors"
@@ -2410,7 +2453,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 </a>
 
                 <a
-                  href={`https://wa.me/?text=${encodeURIComponent(job.title + " - বিস্তারিত দেখুন: https://job-portal.moshiur.pro/jobs/" + job.id)}`}
+                  href={`https://wa.me/?text=${encodeURIComponent(job.title + " - বিস্তারিত দেখুন: https://job-portal.moshiur.pro/jobs/" + encodeURIComponent(job.slug || job.id))}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs rounded-xl border border-emerald-200 flex items-center justify-center gap-2 transition-colors"
@@ -2420,7 +2463,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 </a>
 
                 <a
-                  href={`https://t.me/share/url?url=${encodeURIComponent(`https://job-portal.moshiur.pro/jobs/${job.id}`)}&text=${encodeURIComponent(job.title)}`}
+                  href={`https://t.me/share/url?url=${encodeURIComponent(`https://job-portal.moshiur.pro/jobs/${encodeURIComponent(job.slug || job.id)}`)}&text=${encodeURIComponent(job.title)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="py-2.5 px-3 bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-xs rounded-xl border border-sky-200 flex items-center justify-center gap-2 transition-colors"
@@ -2443,7 +2486,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 <input
                   type="text"
                   readOnly
-                  value={`https://job-portal.moshiur.pro/jobs/${job.id}`}
+                  value={`https://job-portal.moshiur.pro/jobs/${job.slug || job.id}`}
                   className="flex-1 bg-transparent text-[11px] font-mono text-slate-600 focus:outline-none truncate"
                 />
                 <button
