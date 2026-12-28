@@ -25,7 +25,7 @@ import {
   X as XIcon
 } from 'lucide-react';
 import { JobReportItem } from '@/types';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import FluidTabBar from './layout/FluidTabBar';
 import { toBanglaNumber } from '@/lib/utils';
 
@@ -47,39 +47,45 @@ export default function JobReportsManagement() {
     dismissed: 0
   });
 
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const fetchReports = async () => {
     setIsLoading(true);
+    setErrorMsg(null);
     try {
-      const url = statusFilter && statusFilter !== 'all' 
-        ? `/api/admin/job-reports?status=${statusFilter}` 
+      const url = statusFilter && statusFilter !== 'all'
+        ? `/api/admin/job-reports?status=${statusFilter}`
         : '/api/admin/job-reports';
-      const res = await fetch(url, { headers: getAdminHeaders() });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && Array.isArray(data.reports)) {
-          const normalized = data.reports.map((r: any) => {
-            let parsed: any = null;
-            if (typeof r.details === 'string' && r.details.trim().startsWith('{')) {
-              try {
-                parsed = JSON.parse(r.details);
-              } catch {}
-            }
-            return {
-              ...r,
-              jobTitle: r.jobTitle || parsed?.jobTitle || (r.jobId === 'GENERAL' ? 'সাধারণ বিজ্ঞপ্তি' : r.jobId || 'বিজ্ঞপ্তি'),
-              issueLabel: r.issueLabel || r.reason || parsed?.issueLabel || parsed?.issueType || 'ভুল তথ্য',
-              reporterName: r.reporterName || parsed?.reporterName || r.candidateEmail || 'অজ্ঞাত প্রার্থী',
-              reporterPhone: r.reporterPhone || parsed?.reporterPhone || '',
-              details: parsed?.description || parsed?.details || r.details || '',
-              adminNotes: r.adminNotes || r.resolutionNote || '',
-            };
-          });
-          setReports(normalized);
-          if (data.counts) setCounts(data.counts);
-        }
+      const res = await fetchAdmin(url);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || errData.message || `রিপোর্ট লোড ব্যর্থ হয়েছে (${res.status})`);
       }
-    } catch (err) {
+      const data = await res.json();
+      if (data.success && Array.isArray(data.reports)) {
+        const normalized = data.reports.map((r: any) => {
+          let parsed: any = null;
+          if (typeof r.details === 'string' && r.details.trim().startsWith('{')) {
+            try {
+              parsed = JSON.parse(r.details);
+            } catch {}
+          }
+          return {
+            ...r,
+            jobTitle: r.jobTitle || parsed?.jobTitle || (r.jobId === 'GENERAL' ? 'সাধারণ বিজ্ঞপ্তি' : r.jobId || 'বিজ্ঞপ্তি'),
+            issueLabel: r.issueLabel || r.reason || parsed?.issueLabel || parsed?.issueType || 'ভুল তথ্য',
+            reporterName: r.reporterName || parsed?.reporterName || r.candidateEmail || 'অজ্ঞাত প্রার্থী',
+            reporterPhone: r.reporterPhone || parsed?.reporterPhone || '',
+            details: parsed?.description || parsed?.details || r.details || '',
+            adminNotes: r.adminNotes || r.resolutionNote || '',
+          };
+        });
+        setReports(normalized);
+        if (data.counts) setCounts(data.counts);
+      }
+    } catch (err: any) {
       console.error('Failed to fetch job reports', err);
+      setErrorMsg(err?.message || 'অভিযোগ তালিকা লোড করতে সমস্যা হয়েছে।');
     } finally {
       setIsLoading(false);
     }
@@ -93,18 +99,18 @@ export default function JobReportsManagement() {
     setIsUpdating(true);
     setActionMsg(null);
     try {
-      const res = await fetch('/api/admin/job-reports', {
+      const res = await fetchAdmin('/api/admin/job-reports', {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           id,
           status: newStatus,
-          adminNotes: adminNotes.trim() || undefined
+          adminNotes: adminNotes.trim(),
         })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         setActionMsg(`রিপোর্ট ${id} এর স্ট্যাটাস '${newStatus}' এ সফলভাবে আপডেট হয়েছে!`);
+        setTimeout(() => setActionMsg(null), 4000);
         setSelectedReport(null);
         setAdminNotes('');
         await fetchReports();
@@ -122,18 +128,24 @@ export default function JobReportsManagement() {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
-      r.id.toLowerCase().includes(q) ||
-      r.jobTitle.toLowerCase().includes(q) ||
-      (r.details && r.details.toLowerCase().includes(q)) ||
-      (r.reporterName && r.reporterName.toLowerCase().includes(q)) ||
-      (r.reporterPhone && r.reporterPhone.includes(q))
+      String(r.id || '').toLowerCase().includes(q) ||
+      String(r.jobTitle || '').toLowerCase().includes(q) ||
+      String(r.details || '').toLowerCase().includes(q) ||
+      String(r.reporterName || '').toLowerCase().includes(q) ||
+      String(r.reporterPhone || '').includes(q)
     );
   });
 
   return (
     <div className="space-y-6 text-slate-800 animate-fadeIn">
+      {errorMsg && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-xs font-bold flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
       {actionMsg && (
-        <div className="p-3.5 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-2xl text-xs font-bold flex items-center gap-2 animate-bounce">
+        <div className="p-3.5 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-2xl text-xs font-bold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>{actionMsg}</span>
         </div>
@@ -306,6 +318,7 @@ export default function JobReportsManagement() {
                 <h3 className="font-black text-base text-slate-900">{selectedReport.id}</h3>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedReport(null)}
                 className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
               >
