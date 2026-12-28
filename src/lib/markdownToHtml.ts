@@ -21,12 +21,16 @@ function sanitizeHref(rawUrl: string): string {
 }
 
 function formatInline(raw: string): string {
-  let out = escapeHtml(raw);
-  // Markdown links: [label](url)
-  out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label: string, url: string) => {
+  const sanitizedInput = raw.replace(/\u0000/g, '');
+  const links: string[] = [];
+  // Extract Markdown links before escaping so query strings (?a=1&b=2) are escaped once, not double-escaped
+  const withPlaceholders = sanitizedInput.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label: string, url: string) => {
     const safeUrl = sanitizeHref(url);
-    return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    const safeLabel = escapeHtml(label);
+    const idx = links.push(`<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeLabel}</a>`) - 1;
+    return `\u0000LINK_${idx}\u0000`;
   });
+  let out = escapeHtml(withPlaceholders);
   // Bold: **text** or __text__
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/__([^_]+)__/g, '<strong>$1</strong>');
@@ -34,6 +38,8 @@ function formatInline(raw: string): string {
   out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
   // Inline code: `code`
   out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // Restore pre-sanitized links
+  out = out.replace(/\u0000LINK_(\d+)\u0000/g, (_, idxStr: string) => links[Number(idxStr)] || '');
   return out;
 }
 
