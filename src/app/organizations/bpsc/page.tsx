@@ -5,6 +5,15 @@ import JobListingView from '@/components/jobs_components/JobListingView';
 export const metadata: Metadata = {
   title: 'বিপিএসসি / কর্ম কমিশন নিয়োগ সার্কুলার ২০২৬ (BPSC Jobs) | চাকরি সেবা',
   description: 'বাংলাদেশ সরকারি কর্ম কমিশন (BPSC) কর্তৃক বিসিএস ও নন-ক্যাডার ১ম ও ২য় শ্রেণির নিয়োগ।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/organizations/bpsc' },
+  openGraph: {
+    title: 'বিপিএসসি / কর্ম কমিশন নিয়োগ সার্কুলার ২০২৬ (BPSC Jobs) | চাকরি সেবা',
+    description: 'বাংলাদেশ সরকারি কর্ম কমিশন (BPSC) কর্তৃক বিসিএস ও নন-ক্যাডার ১ম ও ২য় শ্রেণির নিয়োগ।',
+    url: 'https://job-portal.moshiur.pro/organizations/bpsc',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default function Page() {
