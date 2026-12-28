@@ -27,20 +27,23 @@ export default function ProfilePortalPage() {
 
   useEffect(() => {
     setIsMounted(true);
+    let cancelled = false;
     const resolveAuthAndRedirect = async () => {
       let auth = storage.getAuth();
       if (!auth.isLoggedIn) {
         auth = await syncAuthFromServer();
       }
+      if (cancelled) return;
       if (auth.isLoggedIn && auth.role === 'candidate') {
         setIsLoggedIn(true);
         setUser(storage.getUser());
         router.replace('/dashboard/profile');
-      } else {
-        router.replace('/login?redirect=%2Fdashboard%2Fprofile');
       }
     };
     resolveAuthAndRedirect();
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   return (
