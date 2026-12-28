@@ -192,6 +192,7 @@ export default function ProfileExperienceTab({
                   )}
                 </div>
                 <button
+                  type="button"
                   onClick={() => onDeleteExperience(exp.id)}
                   title="মুছুন"
                   className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors shrink-0"
