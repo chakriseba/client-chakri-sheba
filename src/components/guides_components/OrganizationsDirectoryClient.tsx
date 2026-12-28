@@ -100,7 +100,7 @@ export default function OrganizationsDirectoryClient({
   const totalVacanciesAcrossAll = organizations.reduce((acc, o) => acc + o.totalVacancies, 0);
 
   return (
-    <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800">
       
       {/* Breadcrumb */}
       <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
