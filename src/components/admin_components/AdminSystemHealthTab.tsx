@@ -27,6 +27,10 @@ export default function AdminSystemHealthTab({
   diagnosticResult,
   onRunLiveDiagnostics,
 }: AdminSystemHealthTabProps) {
+  const failedChecks = diagnosticResult?.checks.filter((c) => c.status === 'error') ?? [];
+  const hasErrors = failedChecks.length > 0;
+  const allPassed = Boolean(diagnosticResult && diagnosticResult.total > 0 && diagnosticResult.passed === diagnosticResult.total && !hasErrors);
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 sm:p-6 space-y-6">
       {/* Header with Live Action Button */}
@@ -57,28 +61,32 @@ export default function AdminSystemHealthTab({
         <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
           <div className="flex items-center justify-between">
             <span className="text-slate-500 font-medium">প্রাইমারি ডাটাবেস</span>
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span className={`w-2 h-2 rounded-full ${hasErrors ? 'bg-amber-500' : diagnosticResult ? 'bg-emerald-500' : 'bg-slate-400'}`} />
           </div>
-          <div className="text-lg font-black text-emerald-700">PostgreSQL (Prisma) সক্রিয়</div>
-          <p className="text-[11px] text-slate-600">ক্লাউড ও ভিপিএস ডাটাবেস সংযোগ যাচাইকৃত।</p>
+          <div className="text-lg font-black text-emerald-700">PostgreSQL (Prisma)</div>
+          <p className="text-[11px] text-slate-600">
+            {diagnosticResult
+              ? `সর্বশেষ পরীক্ষায় ${toBanglaNumber(diagnosticResult.dbCounts.candidates)} প্রার্থী ও ${toBanglaNumber(diagnosticResult.dbCounts.jobs)} সার্কুলার পাওয়া গেছে।`
+              : 'লাইভ ডায়াগনস্টিক চালিয়ে সংযোগ যাচাই করুন।'}
+          </p>
         </div>
 
         <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-slate-500 font-medium">রানটাইম এনভায়রনমেন্ট</span>
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span className="text-slate-500 font-medium">রানটাইম আর্কিটেকচার</span>
+            <span className="w-2 h-2 rounded-full bg-blue-500" />
           </div>
-          <div className="text-lg font-black text-slate-900">Next.js 16 (App Router)</div>
-          <p className="text-[11px] text-slate-600">App Router, সার্ভার সিঙ্ক ও রিয়েল-টাইম এপিআই।</p>
+          <div className="text-lg font-black text-slate-900">Next.js App Router</div>
+          <p className="text-[11px] text-slate-600">ক্লায়েন্ট ও প্রক্সিড API রাউট কনফিগারেশন।</p>
         </div>
 
         <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
           <div className="flex items-center justify-between">
             <span className="text-slate-500 font-medium">নিরাপত্তা ও অথেন্টিকেশন</span>
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span className="w-2 h-2 rounded-full bg-blue-500" />
           </div>
-          <div className="text-lg font-black text-emerald-700">AES / Scrypt সুরক্ষিত</div>
-          <p className="text-[11px] text-slate-600">রেট লিমিটিং ও সেশন আইসোলেশন সক্রিয়।</p>
+          <div className="text-lg font-black text-emerald-700">HttpOnly Cookie JWT</div>
+          <p className="text-[11px] text-slate-600">অ্যাডমিন ও প্রার্থী সেশন কুকি আইসোলেশন ও অটো-রিফ্রেশ।</p>
         </div>
       </div>
 
@@ -152,12 +160,29 @@ export default function AdminSystemHealthTab({
       )}
 
       {/* Status Banner */}
-      <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-start gap-2.5">
-        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-        <div>
-          <span className="font-bold">সিস্টেম সম্পূর্ণ ত্রুটিমুক্ত:</span> চাকরিসেবা সিস্টেমের সকল এপিআই, প্রার্থী ডেটাবেস, টেলিটক সার্ভিস ও ওয়েবসাইট বিল্ডার সফলভাবে সিঙ্ক্রোনাইজড রয়েছে।
+      {hasErrors ? (
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-bold">ডায়াগনস্টিক ত্রুটি পাওয়া গেছে:</span>{' '}
+            {toBanglaNumber(failedChecks.length)}টি এন্ডপয়েন্ট পরীক্ষায় ব্যর্থ হয়েছে ({failedChecks.map((c) => c.name).join(', ')})। অনুগ্রহ করে উপরের তালিকা ও সার্ভার লগ পরীক্ষা করুন।
+          </div>
         </div>
-      </div>
+      ) : allPassed ? (
+        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-start gap-2.5">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-bold">সকল পরীক্ষিত এন্ডপয়েন্ট সফল:</span> সর্বশেষ লাইভ ডায়াগনস্টিকে {toBanglaNumber(diagnosticResult!.passed)}/{toBanglaNumber(diagnosticResult!.total)}টি এপিআই চেক সফল হয়েছে।
+          </div>
+        </div>
+      ) : (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-bold">লাইভ পরীক্ষা এখনো চালানো হয়নি:</span> বর্তমান এপিআই ও ডাটাবেস অবস্থা যাচাই করতে উপরের &ldquo;লাইভ ডায়াগনস্টিক টেস্ট চালান&rdquo; বাটনে ক্লিক করুন।
+          </div>
+        </div>
+      )}
     </div>
   );
 }
