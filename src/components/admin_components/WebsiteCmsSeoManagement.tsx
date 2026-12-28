@@ -43,7 +43,9 @@ import {
   Upload,
   Image as ImageIcon
 } from 'lucide-react';
-import { fetchAdmin, getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin, uploadAdminMedia } from '@/lib/axios';
+
+const CMS_SITE_ORIGIN = (process.env.NEXT_PUBLIC_SITE_URL || 'https://job-portal.moshiur.pro').replace(/\/$/, '');
 import { toBanglaNumber } from '@/lib/utils';
 
 interface WebsiteCmsSeoManagementProps {
@@ -300,19 +302,19 @@ export default function WebsiteCmsSeoManagement({
   const [seoSavedToast, setSeoSavedToast] = useState<string | null>(null);
 
   // 3. Header & Footer Settings State
-  const [siteName, setSiteName] = useState('চাকরি সেবা (Chakri Sheba)');
+  const [siteName, setSiteName] = useState('চাকরি সেবা');
   const [siteTagline, setSiteTagline] = useState('নিউজ ও ১০০% নির্ভুল আবেদন পোর্টাল');
   const [siteLogo, setSiteLogo] = useState('');
   const [faviconUrl, setFaviconUrl] = useState('/favicon.ico');
-  const [announcementText, setAnnouncementText] = useState('আজকে ৩টি নতুন সরকারি চাকরির আবেদন শুরু হয়েছে! শেষ সময় হওয়ার আগেই আবেদন বুকিং দিন।');
+  const [announcementText, setAnnouncementText] = useState('');
   const [announcementUrl, setAnnouncementUrl] = useState('/jobs');
-  const [announcementEnabled, setAnnouncementEnabled] = useState(true);
-  const [supportPhone, setSupportPhone] = useState('+৮৮০ ১৭৭৪-৩৬৬৬৪৩');
-  const [supportEmail, setSupportEmail] = useState('support@moshiur.pro');
-  const [whatsappNumber, setWhatsappNumber] = useState('8801774366643');
+  const [announcementEnabled, setAnnouncementEnabled] = useState(false);
+  const [supportPhone, setSupportPhone] = useState('');
+  const [supportEmail, setSupportEmail] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
   const [whatsappButtonText, setWhatsappButtonText] = useState('WhatsApp');
   const [loginButtonText, setLoginButtonText] = useState('লগইন / রেজিস্ট্রেশন');
-  const [officeAddress, setOfficeAddress] = useState('ধানমন্ডি ৩২, ঢাকা-১২০৯, বাংলাদেশ');
+  const [officeAddress, setOfficeAddress] = useState('');
   const [footerAboutText, setFooterAboutText] = useState('বাংলাদেশের চাকরিপ্রার্থীদের বিশ্বস্ত ডিজিটাল প্ল্যাটফর্ম। ঘরে বসেই সকল সরকারি, ব্যাংক ও শীর্ষ বেসরকারি চাকরির শতভাগ যাচাইকৃত বিজ্ঞপ্তি ও সঠিক নিয়মে অনলাইন আবেদন সহায়তা।');
   const [facebookUrl, setFacebookUrl] = useState('');
   const [telegramUrl, setTelegramUrl] = useState('');
@@ -322,7 +324,7 @@ export default function WebsiteCmsSeoManagement({
   const [headerMenuItems, setHeaderMenuItems] = useState<NavMenuItem[]>(DEFAULT_HEADER_ITEMS);
   const [footerColumns, setFooterColumns] = useState<any[]>(DEFAULT_FOOTER_COLS);
   const [footerDisclaimer, setFooterDisclaimer] = useState('সতর্কতা: চাকরি সেবা কোনো সরকারি বা নিয়োগকারী প্রতিষ্ঠান নয়। আমরা বিভিন্ন অফিশিয়াল ওয়েবসাইট ও জাতীয় পত্রিকা থেকে সংগৃহীত চাকরির তথ্য ও সার্কুলার প্রকাশ করি এবং চাকরিপ্রার্থীদের সুবিধার্থে সঠিক নিয়মে ফর্ম পূরণে পেশাদার সহায়তা প্রদান করি।');
-  const [copyrightText, setCopyrightText] = useState('© ২০২৬ চাকরিসেবা BD (ChakriSheba.com) • সর্বস্বত্ব সংরক্ষিত।');
+  const [copyrightText, setCopyrightText] = useState('© ২০২৬ চাকরি সেবা • সর্বস্বত্ব সংরক্ষিত।');
   const [schemaCopied, setSchemaCopied] = useState(false);
   const [enableEmergencyHotlines, setEnableEmergencyHotlines] = useState(true);
   const [emergencyHotlines, setEmergencyHotlines] = useState([
@@ -344,7 +346,7 @@ export default function WebsiteCmsSeoManagement({
   const loadPages = () => {
     setIsLoadingPages(true);
 
-    fetch('/api/admin/pages', { headers: getAdminHeaders(), credentials: 'include', cache: 'no-store' })
+    fetchAdmin('/api/admin/pages', { cache: 'no-store' })
       .then(res => res.json())
       .then(data => {
         if (data.success && Array.isArray(data.pages)) {
@@ -366,7 +368,7 @@ export default function WebsiteCmsSeoManagement({
   };
 
   const loadCmsSettings = React.useCallback(() => {
-    fetch('/api/admin/settings', { headers: getAdminHeaders(), credentials: 'include', cache: 'no-store' })
+    fetchAdmin('/api/admin/settings', { cache: 'no-store' })
       .then(res => res.json())
       .then(data => {
         if (data.success && data.settings) {
@@ -424,6 +426,12 @@ export default function WebsiteCmsSeoManagement({
             if (s.general.footerColumns && Array.isArray(s.general.footerColumns)) {
               setFooterColumns(s.general.footerColumns);
             }
+            if (s.general.enableEmergencyHotlines !== undefined) {
+              setEnableEmergencyHotlines(Boolean(s.general.enableEmergencyHotlines));
+            }
+            if (Array.isArray(s.general.emergencyHotlines)) {
+              setEmergencyHotlines(s.general.emergencyHotlines);
+            }
           }
           const seoSrc = s.seo || s.seoDefaults;
           if (seoSrc && typeof seoSrc === 'object') {
@@ -458,7 +466,7 @@ export default function WebsiteCmsSeoManagement({
     loadPages();
     loadCmsSettings();
 
-    fetch('/api/admin/audit-logs', { headers: getAdminHeaders(), credentials: 'include', cache: 'no-store' })
+    fetchAdmin('/api/admin/audit-logs', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.success && Array.isArray(data.logs)) {
@@ -545,6 +553,8 @@ export default function WebsiteCmsSeoManagement({
           footerAboutText,
           footerDisclaimer,
           copyrightText,
+          enableEmergencyHotlines,
+          emergencyHotlines,
           facebookUrl: syncedFacebook,
           telegramUrl: syncedTelegram,
           youtubeUrl: syncedYoutube,
@@ -553,32 +563,31 @@ export default function WebsiteCmsSeoManagement({
         seo: seoPayload,
       };
 
-      const res = await fetch('/api/admin/settings', {
+      const res = await fetchAdmin('/api/admin/settings', {
         method: 'PATCH',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify(payload)
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         rawSeoDefaultsRef.current = seoPayload;
         setFacebookUrl(syncedFacebook);
         setTelegramUrl(syncedTelegram);
         setYoutubeUrl(syncedYoutube);
         setSocialLinks(cleanedSocialLinks);
-        fetch('/api/revalidate', {
+        const revalRes = await fetch('/api/revalidate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             type: 'settings',
             paths: ['/', '/jobs', '/latest-jobs', '/todays-jobs', '/rss.xml', '/sitemap.xml', '/robots.txt', '/llms.txt', '/indexnow.txt'],
           }),
-        }).catch(() => {});
+        }).catch(() => null);
+        const revalWarning = !revalRes || !revalRes.ok ? ' (সতর্কতা: ক্যাশ রিভ্যালিডেশন সম্পন্ন হয়নি)' : '';
         setSeoSavedToast(
           currentSubTab === 'seo-meta'
-            ? 'এসইও সেটিংস ও স্কিমা সফলভাবে সংরক্ষিত হয়েছে!'
-            : 'হেডার লোগো, মেনু ও ফুটার সেটিংস সফলভাবে সংরক্ষিত হয়েছে! লাইভ সাইটে তাৎক্ষণিক কার্যকর।'
+            ? `এসইও সেটিংস ও স্কিমা সফলভাবে সংরক্ষিত হয়েছে!${revalWarning}`
+            : `হেডার লোগো, মেনু ও ফুটার সেটিংস সফলভাবে সংরক্ষিত হয়েছে!${revalWarning}`
         );
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new Event('cs_settings_changed'));
@@ -600,12 +609,10 @@ export default function WebsiteCmsSeoManagement({
     setIsPingingIndexNow(true);
     setSeoSavedToast(null);
     try {
-      const res = await fetch('/api/admin/seo/indexnow', {
+      const res = await fetchAdmin('/api/admin/seo/indexnow', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({
-          urls: ['https://job-portal.moshiur.pro/', 'https://job-portal.moshiur.pro/jobs', 'https://job-portal.moshiur.pro/sitemap.xml'],
+          urls: [`${CMS_SITE_ORIGIN}/`, `${CMS_SITE_ORIGIN}/jobs`, `${CMS_SITE_ORIGIN}/sitemap.xml`],
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -631,10 +638,8 @@ export default function WebsiteCmsSeoManagement({
     setIsSubmittingGoogleIndex(true);
     setGoogleIndexStatus(null);
     try {
-      const res = await fetch('/api/admin/seo/google-index', {
+      const res = await fetchAdmin('/api/admin/seo/google-index', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({ url: trimmedUrl, type: 'URL_UPDATED' }),
       });
       const data = await res.json().catch(() => ({}));
@@ -680,9 +685,8 @@ export default function WebsiteCmsSeoManagement({
     try {
       const cleanSlug = '/' + newPageSlug.replace(/^\/+|\/+$/g, '');
 
-      const res = await fetch('/api/admin/pages', {
+      const res = await fetchAdmin('/api/admin/pages', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           title: newPageTitle.trim(),
           slug: cleanSlug,
@@ -718,9 +722,8 @@ export default function WebsiteCmsSeoManagement({
     if (!await showConfirm(`আপনি কি নিশ্চিতভাবে "${pageTitle}" পেজটি মুছে ফেলতে চান?`)) return;
 
     try {
-      const res = await fetch(`/api/admin/pages/${pageId}`, {
+      const res = await fetchAdmin(`/api/admin/pages/${pageId}`, {
         method: 'DELETE',
-        headers: getAdminHeaders()
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -829,7 +832,7 @@ export default function WebsiteCmsSeoManagement({
                   {filteredPages.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-10 text-center text-xs text-slate-400">
-                        কোনো পেইজ পাওয়া যায়নি।
+                        {isLoadingPages ? 'পেইজ তালিকা লোড হচ্ছে...' : 'কোনো পেইজ পাওয়া যায়নি।'}
                       </td>
                     </tr>
                   ) : filteredPages.map((p) => {
@@ -890,13 +893,6 @@ export default function WebsiteCmsSeoManagement({
                     </tr>
                     );
                   })}
-                  {filteredPages.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="py-8 text-center text-slate-400 font-bold">
-                        {isLoadingPages ? 'পেইজ তালিকা লোড হচ্ছে...' : 'কোনো পেজ পাওয়া যায়নি'}
-                      </td>
-                    </tr>
-                  )}
                 </tbody>
               </table>
             </div>
@@ -939,7 +935,11 @@ export default function WebsiteCmsSeoManagement({
                       onChange={(e) => {
                         setNewPageTitle(e.target.value);
                         if (!newPageSlug) {
-                          const autoSlug = e.target.value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-');
+                          const autoSlug = e.target.value
+                            .toLowerCase()
+                            .trim()
+                            .replace(/[^\p{L}\p{N}]+/gu, '-')
+                            .replace(/^-+|-+$/g, '');
                           if (autoSlug) setNewPageSlug(autoSlug);
                         }
                       }}
@@ -1043,19 +1043,10 @@ export default function WebsiteCmsSeoManagement({
                               fd.append('file', file);
                               fd.append('category', 'site-logo');
                               fd.append('altText', 'Site Logo');
-                              const res = await fetchAdmin('/api/admin/media', {
-                                method: 'POST',
-                                body: fd,
-                              });
-                              const data = await res.json().catch(() => ({}));
-                              const url = data?.item?.fileUrl || data?.data?.fileUrl || data?.fileUrl;
-                              if (res.ok && url) {
-                                setSiteLogo(url);
-                              } else {
-                                showAlert(data?.error || data?.message || 'লোগো আপলোড ব্যর্থ হয়েছে।');
-                              }
-                            } catch {
-                              showAlert('লোগো আপলোড করার সময় নেটওয়ার্ক সমস্যা হয়েছে।');
+                              const { uploadedUrl } = await uploadAdminMedia(fd);
+                              setSiteLogo(uploadedUrl);
+                            } catch (err: any) {
+                              showAlert(err?.message || 'লোগো আপলোড করার সময় নেটওয়ার্ক সমস্যা হয়েছে।');
                             }
                           }}
                         />
@@ -1170,7 +1161,7 @@ export default function WebsiteCmsSeoManagement({
                       type="text"
                       value={supportPhone}
                       onChange={(e) => setSupportPhone(e.target.value)}
-                      placeholder="+৮৮০ ১৭৭৪-৩৬৬৬৪৩"
+                      placeholder="+৮৮০ ১XXXXXXXXX"
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
@@ -1427,7 +1418,7 @@ export default function WebsiteCmsSeoManagement({
                       type="text"
                       value={whatsappNumber}
                       onChange={(e) => setWhatsappNumber(e.target.value)}
-                      placeholder="8801774366643"
+                      placeholder="8801XXXXXXXXX"
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
@@ -1544,9 +1535,13 @@ export default function WebsiteCmsSeoManagement({
                           <button
                             type="button"
                             onClick={() => {
-                              const cols = [...footerColumns];
-                              cols[cIdx].links = [...(cols[cIdx].links || []), { label: 'নতুন লিংক', url: '/jobs' }];
-                              setFooterColumns(cols);
+                              setFooterColumns((prev) =>
+                                prev.map((c, i) =>
+                                  i === cIdx
+                                    ? { ...c, links: [...(c.links || []), { label: 'নতুন লিংক', url: '/jobs' }] }
+                                    : c
+                                )
+                              );
                             }}
                             className="text-[10px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-300 flex items-center gap-1 cursor-pointer"
                           >
@@ -1558,15 +1553,25 @@ export default function WebsiteCmsSeoManagement({
 
                       <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                         {(col.links || []).map((link: any, lIdx: number) => (
-                          <div key={lIdx} className="p-2 bg-white border border-slate-200 rounded-xl grid grid-cols-12 gap-2 items-center">
+                          <div key={`${col.id || cIdx}-link-${lIdx}-${link.url || ''}`} className="p-2 bg-white border border-slate-200 rounded-xl grid grid-cols-12 gap-2 items-center">
                             <div className="col-span-5">
                               <input
                                 type="text"
                                 value={link.label}
                                 onChange={(e) => {
-                                  const cols = [...footerColumns];
-                                  cols[cIdx].links[lIdx] = { ...cols[cIdx].links[lIdx], label: e.target.value };
-                                  setFooterColumns(cols);
+                                  const nextLabel = e.target.value;
+                                  setFooterColumns((prev) =>
+                                    prev.map((c, i) =>
+                                      i === cIdx
+                                        ? {
+                                            ...c,
+                                            links: (c.links || []).map((l: any, li: number) =>
+                                              li === lIdx ? { ...l, label: nextLabel } : l
+                                            ),
+                                          }
+                                        : c
+                                    )
+                                  );
                                 }}
                                 placeholder="লেবেল..."
                                 className="w-full px-2 py-0.5 bg-slate-50 border border-slate-200 rounded text-xs font-bold"
@@ -1577,9 +1582,19 @@ export default function WebsiteCmsSeoManagement({
                                 type="text"
                                 value={link.url}
                                 onChange={(e) => {
-                                  const cols = [...footerColumns];
-                                  cols[cIdx].links[lIdx] = { ...cols[cIdx].links[lIdx], url: e.target.value };
-                                  setFooterColumns(cols);
+                                  const nextUrl = e.target.value;
+                                  setFooterColumns((prev) =>
+                                    prev.map((c, i) =>
+                                      i === cIdx
+                                        ? {
+                                            ...c,
+                                            links: (c.links || []).map((l: any, li: number) =>
+                                              li === lIdx ? { ...l, url: nextUrl } : l
+                                            ),
+                                          }
+                                        : c
+                                    )
+                                  );
                                 }}
                                 placeholder="/path..."
                                 className="w-full px-2 py-0.5 bg-slate-50 border border-slate-200 rounded text-xs font-mono"
@@ -1589,9 +1604,13 @@ export default function WebsiteCmsSeoManagement({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const cols = [...footerColumns];
-                                  cols[cIdx].links = cols[cIdx].links.filter((_: any, i: number) => i !== lIdx);
-                                  setFooterColumns(cols);
+                                  setFooterColumns((prev) =>
+                                    prev.map((c, i) =>
+                                      i === cIdx
+                                        ? { ...c, links: (c.links || []).filter((_: any, li: number) => li !== lIdx) }
+                                        : c
+                                    )
+                                  );
                                 }}
                                 className="text-red-500 hover:text-red-700 text-xs font-bold cursor-pointer"
                               >
@@ -1743,7 +1762,7 @@ export default function WebsiteCmsSeoManagement({
                       value={copyrightText}
                       onChange={(e) => setCopyrightText(e.target.value)}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-800"
-                      placeholder="© ২০২৬ চাকরিসেবা BD (ChakriSheba.com) • সর্বস্বত্ব সংরক্ষিত।"
+                      placeholder="© ২০২৬ চাকরি সেবা • সর্বস্বত্ব সংরক্ষিত।"
                     />
                   </div>
 
@@ -2313,19 +2332,21 @@ export default function WebsiteCmsSeoManagement({
                   <button
                     type="button"
                     onClick={() => {
+                      const todayIso = new Date().toISOString().slice(0, 10);
+                      const validThroughIso = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10) + 'T23:59:59+06:00';
                       const schemaStr = JSON.stringify({
                         "@context": "https://schema.org/",
                         "@type": "JobPosting",
-                        "title": "সহকারী পরিচালক (সাধারণ) পদে নিয়োগ বিজ্ঞপ্তি ২০২৬",
+                        "title": "সহকারী পরিচালক (সাধারণ) পদে নিয়োগ বিজ্ঞপ্তি",
                         "description": siteDescription,
-                        "datePosted": "2026-01-15",
-                        "validThrough": "2026-12-31T23:59:59+06:00",
+                        "datePosted": todayIso,
+                        "validThrough": validThroughIso,
                         "employmentType": "FULL_TIME",
                         "hiringOrganization": {
                           "@type": "Organization",
                           "name": "বাংলাদেশ ব্যাংক / রাষ্ট্রায়ত্ত সংস্থা",
-                          "sameAs": "https://job-portal.moshiur.pro",
-                          "logo": siteLogo || "https://job-portal.moshiur.pro/og-image.png"
+                          "sameAs": CMS_SITE_ORIGIN,
+                          "logo": siteLogo || `${CMS_SITE_ORIGIN}/og-image.png`
                         },
                         "jobLocation": {
                           "@type": "Place",
@@ -2336,9 +2357,12 @@ export default function WebsiteCmsSeoManagement({
                           }
                         }
                       }, null, 2);
-                      navigator.clipboard.writeText(schemaStr);
-                      setSchemaCopied(true);
-                      setTimeout(() => setSchemaCopied(false), 2500);
+                      navigator.clipboard?.writeText(schemaStr).then(() => {
+                        setSchemaCopied(true);
+                        setTimeout(() => setSchemaCopied(false), 2500);
+                      }).catch(() => {
+                        showAlert('ক্লিপবোর্ডে কপি করা যায়নি।');
+                      });
                     }}
                     className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
                   >
@@ -2354,14 +2378,14 @@ export default function WebsiteCmsSeoManagement({
   "@type": "JobPosting",
   "title": "সহকারী পরিচালক (সাধারণ) পদে নিয়োগ বিজ্ঞপ্তি ২০২৬",
   "description": "${siteDescription.slice(0, 60)}...",
-  "datePosted": "2026-01-15",
-  "validThrough": "2026-12-31T23:59:59+06:00",
+  "datePosted": "${new Date().toISOString().slice(0, 10)}",
+  "validThrough": "${new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)}T23:59:59+06:00",
   "employmentType": "FULL_TIME",
   "hiringOrganization": {
     "@type": "Organization",
     "name": "বাংলাদেশ ব্যাংক",
-    "sameAs": "https://job-portal.moshiur.pro",
-    "logo": "${siteLogo || 'https://job-portal.moshiur.pro/og-image.png'}"
+    "sameAs": "${CMS_SITE_ORIGIN}",
+    "logo": "${siteLogo || `${CMS_SITE_ORIGIN}/og-image.png`}"
   },
   "jobLocation": {
     "@type": "Place",
