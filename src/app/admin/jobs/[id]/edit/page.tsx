@@ -7,7 +7,7 @@ import { ArrowLeft, AlertCircle, Loader2 } from 'lucide-react';
 import JobEditorWorkspace from '@/components/admin_components/JobEditorWorkspace';
 import AdminRouteGuard from '@/components/admin_components/AdminRouteGuard';
 import { JobCircular } from '@/types';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 
 function AdminEditJobPageContent() {
   const params = useParams<{ id: string }>();
@@ -25,10 +25,7 @@ function AdminEditJobPageContent() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/admin/jobs/${encodeURIComponent(jobId)}`, {
-          headers: getAdminHeaders(),
-          credentials: 'include',
-        });
+        const res = await fetchAdmin(`/api/admin/jobs/${encodeURIComponent(jobId)}`);
         const data = await res.json();
         if (!res.ok || !data.success) {
           throw new Error(data.message || 'চাকরির সার্কুলার লোড করা যায়নি।');
