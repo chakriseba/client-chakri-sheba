@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BD_EDUCATION_BOARDS, EDUCATION_LEVEL_OPTIONS, RESULT_TYPE_OPTIONS } from '@/constants';
 import { CustomSelect } from '@/components/ui/Select';
 
@@ -21,12 +21,29 @@ export interface EducationFormFieldsProps {
   onChange: (next: EducationFormValue) => void;
 }
 
+const isKnownOption = (options: readonly { value: string }[], val?: string) => {
+  if (!val) return true;
+  return options.some((opt) => opt.value === val);
+};
+
 /**
  * Shared Education Add/Edit form fields used by Candidate Profile and Admin User Workspace.
  */
 export default function EducationFormFields({ value, onChange }: EducationFormFieldsProps) {
-  const [customLevelMode, setCustomLevelMode] = useState(false);
-  const [customBoardMode, setCustomBoardMode] = useState(false);
+  const [customLevelMode, setCustomLevelMode] = useState(() => Boolean(value.level && !isKnownOption(EDUCATION_LEVEL_OPTIONS, value.level)));
+  const [customBoardMode, setCustomBoardMode] = useState(() => Boolean(value.board && !isKnownOption(BD_EDUCATION_BOARDS, value.board)));
+
+  useEffect(() => {
+    if (value.level && !isKnownOption(EDUCATION_LEVEL_OPTIONS, value.level)) {
+      setCustomLevelMode(true);
+    }
+  }, [value.level]);
+
+  useEffect(() => {
+    if (value.board && !isKnownOption(BD_EDUCATION_BOARDS, value.board)) {
+      setCustomBoardMode(true);
+    }
+  }, [value.board]);
 
   const update = (patch: Partial<EducationFormValue>) => onChange({ ...value, ...patch });
 
