@@ -2,6 +2,8 @@
 
 import React, { useRef, useState, useLayoutEffect, useEffect, useCallback } from 'react';
 
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
 export interface FluidTabItem {
   id: string;
   label: string;
@@ -65,7 +67,7 @@ export default function FluidTabBar({
     }
   }, [activeTab]);
 
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const isNewTabSet = prevTabsKeyRef.current !== tabsKey;
     if (isNewTabSet) {
       prevTabsKeyRef.current = tabsKey;
@@ -80,7 +82,15 @@ export default function FluidTabBar({
 
   useEffect(() => {
     window.addEventListener('resize', updateIndicator);
-    return () => window.removeEventListener('resize', updateIndicator);
+    const observer =
+      typeof ResizeObserver !== 'undefined' && containerRef.current
+        ? new ResizeObserver(() => updateIndicator())
+        : null;
+    if (observer && containerRef.current) observer.observe(containerRef.current);
+    return () => {
+      window.removeEventListener('resize', updateIndicator);
+      observer?.disconnect();
+    };
   }, [updateIndicator]);
 
   if (!tabs || tabs.length === 0) return null;
@@ -145,7 +155,7 @@ export default function FluidTabBar({
             <span>{tab.label}</span>
             {badgeValue !== undefined && badgeValue !== null && (
               <span
-                className={`ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                className={`ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
                   isSubActive
                     ? 'bg-white/20 text-white'
                     : variant === 'dark'
