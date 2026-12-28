@@ -25,30 +25,70 @@ import {
 } from 'lucide-react';
 import { AdmitCardItem } from '@/types/exams.types';
 import { useExamResource } from '@/hooks/usePlatformQueries';
+import { formatSafeDateBn } from '@/lib/utils';
+
+const sanitizePortalUrl = (raw?: string | null): string => {
+  const val = String(raw || '').trim();
+  if (!val || val === '#') return '';
+  if (/^https?:\/\//i.test(val)) {
+    try {
+      const parsed = new URL(val);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : '';
+    } catch {
+      return '';
+    }
+  }
+  if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/|$)/.test(val)) {
+    try {
+      const parsed = new URL(`https://${val}`);
+      return parsed.toString();
+    } catch {
+      return '';
+    }
+  }
+  return '';
+};
+
+const normalizeAdmitStatus = (item: any): AdmitCardItem['status'] => {
+  if (item.isAvailable === false) return 'upcoming';
+  const raw = String(item.status || '').toLowerCase().trim();
+  if (raw === 'expired' || raw === 'closed') return 'expired';
+  if (raw === 'upcoming' || raw === 'pending') return 'upcoming';
+  return 'active';
+};
 
 export default function AdmitCardsClient() {
   const { data: rawAdmitCards = [] } = useExamResource<any>('admit-cards');
   const admitCards: AdmitCardItem[] = useMemo(
     () =>
-      rawAdmitCards.map((item: any) => ({
-        id: item.id,
-        title: item.title || item.job?.titleBn || item.job?.title || 'প্রবেশপত্র',
-        organization: item.organization || item.job?.organization || 'সরকারি প্রতিষ্ঠান',
-        category: (item.category || 'govt') as any,
-        categoryLabel: item.category || 'সরকারি চাকরি',
-        postsCount: 0,
-        examDate: item.examDate ? new Date(item.examDate).toLocaleDateString('bn-BD') : 'ঘোষণা সাপেক্ষে',
-        deadlineText: item.deadline ? new Date(item.deadline).toLocaleDateString('bn-BD') : 'পরীক্ষার পূর্ব পর্যন্ত',
-        portalUrl: item.downloadUrl || '#',
-        portalName: item.downloadUrl ? 'অফিশিয়াল ডাউনলোড পোর্টাল' : 'পোর্টাল লিংক',
-        status: item.isAvailable === false ? 'upcoming' : ((item.status || 'available') as any),
-        statusLabel: item.isAvailable === false ? 'শীঘ্রই প্রকাশিত হবে' : 'ডাউনলোড চলছে',
-        instructions: item.rollInstructions
-          ? String(item.rollInstructions)
-          : 'ইউজার আইডি ও পাসওয়ার্ড দিয়ে প্রবেশপত্র ডাউনলোড করুন।',
-        teletalkPrefix: item.teletalkPrefix || 'ORG',
-        jobId: item.jobId || item.job?.id,
-      })),
+      rawAdmitCards.map((item: any) => {
+        const portalUrl = sanitizePortalUrl(item.downloadUrl);
+        const status = normalizeAdmitStatus(item);
+        return {
+          id: item.id,
+          title: item.title || item.job?.titleBn || item.job?.title || 'প্রবেশপত্র',
+          organization: item.organization || item.job?.organization || 'সরকারি প্রতিষ্ঠান',
+          category: (item.category || 'govt') as any,
+          categoryLabel: item.category || 'সরকারি চাকরি',
+          postsCount: 0,
+          examDate: formatSafeDateBn(item.examDate, false, 'ঘোষণা সাপেক্ষে'),
+          deadlineText: formatSafeDateBn(item.deadline, false, 'পরীক্ষার পূর্ব পর্যন্ত'),
+          portalUrl,
+          portalName: portalUrl ? 'অফিশিয়াল ডাউনলোড পোর্টাল' : 'পোর্টাল লিংক',
+          status,
+          statusLabel:
+            status === 'upcoming'
+              ? 'শীঘ্রই প্রকাশিত হবে'
+              : status === 'expired'
+                ? 'সময়সীমা শেষ'
+                : 'ডাউনলোড চলছে',
+          instructions: item.rollInstructions
+            ? String(item.rollInstructions)
+            : 'ইউজার আইডি ও পাসওয়ার্ড দিয়ে প্রবেশপত্র ডাউনলোড করুন।',
+          teletalkPrefix: item.teletalkPrefix || 'ORG',
+          jobId: item.jobId || item.job?.id,
+        };
+      }),
     [rawAdmitCards],
   );
   const [searchQuery, setSearchQuery] = useState('');
@@ -111,7 +151,7 @@ export default function AdmitCardsClient() {
   };
 
   return (
-    <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800">
       
       {/* Breadcrumb */}
       <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
@@ -261,16 +301,23 @@ export default function AdmitCardsClient() {
                   <span>User ID / PIN রিকভারি</span>
                 </button>
 
-                <a
-                  href={a.portalUrl.startsWith('http') ? a.portalUrl : `https://${a.portalUrl}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full sm:w-auto px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all hover:scale-105 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>প্রবেশপত্র ডাউনলোড (অফিশিয়াল লিংক)</span>
-                  <ExternalLink className="w-3 h-3 text-emerald-200" />
-                </a>
+                {a.portalUrl ? (
+                  <a
+                    href={a.portalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full sm:w-auto px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all hover:scale-105 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>প্রবেশপত্র ডাউনলোড (অফিশিয়াল লিংক)</span>
+                    <ExternalLink className="w-3 h-3 text-emerald-200" />
+                  </a>
+                ) : (
+                  <span className="w-full sm:w-auto px-4 py-2.5 bg-slate-100 text-slate-500 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>ডাউনলোড লিংক শীঘ্রই যুক্ত হবে</span>
+                  </span>
+                )}
               </div>
             </div>
           );
@@ -420,11 +467,11 @@ export default function AdmitCardsClient() {
             </div>
 
             {/* Online Portal Direct Link */}
-            {recoveryJob?.portalUrl && (
+            {recoveryJob?.portalUrl && sanitizePortalUrl(recoveryJob.portalUrl) && (
               <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-950 flex items-center justify-between">
                 <span>অনলাইনে সরাসরি ওয়েব রিকভারি করতে চান?</span>
                 <a
-                  href={recoveryJob.portalUrl}
+                  href={sanitizePortalUrl(recoveryJob.portalUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-bold text-emerald-700 hover:underline flex items-center gap-1"
