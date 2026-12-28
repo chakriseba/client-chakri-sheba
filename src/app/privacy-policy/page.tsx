@@ -1,15 +1,25 @@
 import React from 'react';
+import Link from 'next/link';
 import { Metadata } from 'next';
 import PolicyLayout, { PolicySection } from '@/components/shared/PolicyLayout';
+import { serverApi } from '@/lib/server-api';
 
 export const dynamic = 'force-dynamic';
+
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://job-portal.moshiur.pro').replace(/\/+$/, '');
 
 export const metadata: Metadata = {
   title: 'গোপনীয়তা নীতিমালা (Privacy Policy) | চাকরি সেবা',
   description: 'ব্যবহারকারীর তথ্যের সর্বোচ্চ গোপনীয়তা রক্ষা, এনআইডি ও সনদ ব্যাংকিং গ্রেড এনক্রিপশন এবং আন্তর্জাতিক ডেটা সুরক্ষা নীতি।',
+  alternates: {
+    canonical: `${SITE_URL}/privacy-policy`,
+  },
 };
 
-export default function PrivacyPolicyPage() {
+export default async function PrivacyPolicyPage() {
+  const settings = await serverApi.getPlatformSettings();
+  const supportEmail = settings?.general?.contactEmail || settings?.general?.supportEmail || '';
+  const supportPhone = settings?.general?.supportPhone || '';
   const sections: PolicySection[] = [
     {
       id: 'collection',
@@ -68,7 +78,7 @@ export default function PrivacyPolicyPage() {
             আন্তর্জাতিক ডেটা সুরক্ষা আইন (GDPR) ও বাংলাদেশের প্রস্তাবিত ডেটা সুরক্ষা আইনের নীতিমালার আলোকে প্রতিটি প্রার্থীর তার তথ্য নিয়ন্ত্রণ করার সম্পূর্ণ অধিকার রয়েছে:
           </p>
           <p>
-            প্রার্থী যেকোনো সময় তার নিজস্ব <a href="/vault" className="text-emerald-700 underline font-semibold">ডিজিটাল ভল্ট (/vault)</a> থেকে আপলোড করা সনদ, ছবি বা স্বাক্ষর তাৎক্ষণিকভাবে মুছে ফেলতে পারেন। এছাড়া একাউন্ট সম্পূর্ণ স্থায়ীভাবে অপসারণ করতে চাইলে আমাদের হেল্পডেস্কে অনুরোধ পাঠালে ২৪ ঘণ্টার মধ্যে প্রার্থীর সমস্ত সার্ভার রেকর্ড স্থায়ীভাবে ডিলিট করা হয়।
+            প্রার্থী যেকোনো সময় তার নিজস্ব <Link href="/vault" className="text-emerald-700 underline font-semibold">ডিজিটাল ভল্ট (/vault)</Link> থেকে আপলোড করা সনদ, ছবি বা স্বাক্ষর তাৎক্ষণিকভাবে মুছে ফেলতে পারেন। এছাড়া একাউন্ট সম্পূর্ণ স্থায়ীভাবে অপসারণ করতে চাইলে আমাদের হেল্পডেস্কে অনুরোধ পাঠালে ২৪ ঘণ্টার মধ্যে প্রার্থীর সমস্ত সার্ভার রেকর্ড স্থায়ীভাবে ডিলিট করা হয়।
           </p>
         </>
       )
@@ -79,7 +89,7 @@ export default function PrivacyPolicyPage() {
       content: (
         <>
           <p>
-            আমাদের ওয়েবসাইটে ব্যবহারকারীর লগইন সেশন নিরাপদ রাখা, ওয়ালেট ট্রানজেকশন সুরক্ষিত রাখা এবং ইউজার এক্সপেরিয়েন্স উন্নয়নের জন্য প্রয়োজনীয় কুকিজ ব্যবহৃত হয়। আমরা কোনো প্রকার অননুমোদিত ক্রস-সাইট ট্র্যাকার বা থার্ড পার্টি অ্যাড-নেটওয়ার্ক ট্র্যাকার ব্যবহার করি না।
+            আমাদের ওয়েবসাইটে ব্যবহারকারীর লগইন সেশন নিরাপদ রাখা, ওয়ালেট ট্রানজেকশন সুরক্ষিত রাখা এবং ইউজার এক্সপেরিয়েন্স উন্নয়নের জন্য প্রয়োজনীয় কুকিজ ব্যবহৃত হয়। এছাড়া সেবার মান ও ব্যবহারকারীর অভিজ্ঞতা বিশ্লেষণের জন্য কনফিগারেশন অনুযায়ী Google Tag Manager / Google Analytics (GA4), Microsoft Clarity এবং লাইভ সাপোর্ট চ্যাট উইজেটের মতো তৃতীয়-পক্ষের অ্যানালিটিক্স ও সহায়তা টুল ব্যবহৃত হতে পারে। আমরা কোনো প্রার্থীর এনআইডি, সনদ বা ব্যক্তিগত ফাইল কখনোই বিজ্ঞাপনী নেটওয়ার্কে বিক্রি বা শেয়ার করি না।
           </p>
         </>
       )
@@ -93,8 +103,14 @@ export default function PrivacyPolicyPage() {
             গোপনীয়তা নীতিমালা সম্পর্কিত যেকোনো জিজ্ঞাসা, উদ্বেগ বা ডাটা মুছে ফেলার অনুরোধের জন্য আমাদের ডেটা প্রটেকশন অফিসার (DPO) এর সাথে সরাসরি যোগাযোগ করা যাবে:
           </p>
           <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-1 text-slate-800 font-mono text-xs">
-            <div><strong>ইমেইল:</strong> privacy@job-portal.moshiur.pro</div>
-            <div><strong>জরুরি হেল্পলাইন:</strong> +৮৮০ ১৭৭৪-৩৬৬৬৪৩</div>
+            {supportEmail && <div><strong>ইমেইল:</strong> {supportEmail}</div>}
+            {supportPhone && <div><strong>জরুরি হেল্পলাইন:</strong> {supportPhone}</div>}
+            <div>
+              <strong>হেল্পডেস্ক:</strong>{' '}
+              <Link href="/contact" className="text-emerald-700 underline font-sans font-semibold">
+                যোগাযোগ পেজের মাধ্যমে অনুরোধ পাঠান
+              </Link>
+            </div>
             <div><strong>অফিস:</strong> সফটওয়্যার টেকনোলজি ভবন, পান্থপথ, ঢাকা-১২০৫।</div>
           </div>
         </>
