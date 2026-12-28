@@ -3,7 +3,7 @@
 
 import { showAlert, showConfirm } from '@/lib/sweetalert';
 import React, { useState, useEffect } from 'react';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { CustomSelect } from '@/components/ui/Select';
 import { toBanglaNumber } from '@/lib/utils';
 import { 
@@ -79,15 +79,10 @@ export default function SystemSettingsDiagnostics({
     }
   }, [activeTab]);
 
-  const handleSubTabSwitch = (tab: 'settings' | 'backup-diagnostics' | 'staff-roles') => {
-    setCurrentSubTab(tab);
-    if (onTabChange) onTabChange(tab);
-  };
-
   // 1. Settings State (loaded from live PlatformSettings DB)
-  const [platformName, setPlatformName] = useState('চাকরি সেবা (Chakri Sheba)');
+  const [platformName, setPlatformName] = useState('চাকরি সেবা');
   const [supportPhone, setSupportPhone] = useState('');
-  const [supportEmail, setSupportEmail] = useState('support@moshiur.pro');
+  const [supportEmail, setSupportEmail] = useState('');
   const [officeAddress, setOfficeAddress] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
   
@@ -111,9 +106,7 @@ export default function SystemSettingsDiagnostics({
   // Load live settings from backend on mount, tab switch, and settings update event
   const fetchPlatformSettings = React.useCallback(async () => {
     try {
-      const res = await fetch('/api/admin/settings', {
-        headers: getAdminHeaders(),
-        credentials: 'include',
+      const res = await fetchAdmin('/api/admin/settings', {
         cache: 'no-store'
       });
       if (res.ok) {
@@ -160,20 +153,32 @@ export default function SystemSettingsDiagnostics({
   }, [fetchPlatformSettings]);
 
   useEffect(() => {
-    fetch('/api/admin/staff', { headers: getAdminHeaders(), credentials: 'include', cache: 'no-store' })
+    fetchAdmin('/api/admin/staff', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.success && Array.isArray(data.staff)) {
-          const mapped: StaffMember[] = data.staff.map((m: any) => ({
-            id: m.id,
-            name: m.name,
-            email: m.email,
-            phone: m.phone || 'নির্ধারিত নয়',
-            role: m.role === 'ADMIN' ? 'সুপার অ্যাডমিন' : m.role === 'EDITOR' ? 'অপারেশনস মডারেটর' : 'টেলিটক অপারেটর',
-            status: 'active',
-            lastActive: m.updatedAt ? new Date(m.updatedAt).toLocaleDateString('bn-BD') : 'সক্রিয়',
-            permissions: Array.isArray(m.permissions) ? m.permissions : ['স্টাফ এক্সেস'],
-          }));
+          const mapped: StaffMember[] = data.staff.map((m: any) => {
+            const perms: string[] = Array.isArray(m.permissions) ? m.permissions : [];
+            const isFinance = perms.some((p) => String(p).toLowerCase().includes('finance') || String(p).includes('ফাইন্যান্স'));
+            const mappedRole: StaffMember['role'] =
+              m.role === 'ADMIN'
+                ? 'সুপার অ্যাডমিন'
+                : m.role === 'EDITOR'
+                ? 'অপারেশনস মডারেটর'
+                : isFinance
+                ? 'ফাইন্যান্স অফিসার'
+                : 'টেলিটক অপারেটর';
+            return {
+              id: m.id,
+              name: m.name,
+              email: m.email,
+              phone: m.phone || 'নির্ধারিত নয়',
+              role: mappedRole,
+              status: 'active',
+              lastActive: m.updatedAt ? new Date(m.updatedAt).toLocaleDateString('bn-BD') : 'সক্রিয়',
+              permissions: perms.length > 0 ? perms : ['স্টাফ এক্সেস'],
+            };
+          });
           setStaffList(mapped);
         }
       })
@@ -216,7 +221,7 @@ export default function SystemSettingsDiagnostics({
     for (const ep of endpoints) {
       const t0 = performance.now();
       try {
-        const res = await fetch(ep.url, { headers: getAdminHeaders() });
+        const res = await fetchAdmin(ep.url);
         const t1 = performance.now();
         const latency = Math.round(t1 - t0);
         totalLatency += latency;
@@ -263,10 +268,8 @@ export default function SystemSettingsDiagnostics({
     setIsSavingSettings(true);
     setSettingsSuccess(null);
     try {
-      const res = await fetch('/api/admin/settings', {
+      const res = await fetchAdmin('/api/admin/settings', {
         method: 'PATCH',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({
           siteName: platformName,
           contactEmail: supportEmail,
@@ -285,8 +288,6 @@ export default function SystemSettingsDiagnostics({
             autoScrapeInterval: autoScraperCron
           },
           operational: {
-            maintenanceMode,
-            allowRegistration,
             standardServiceFee: Number(standardFee) || 50,
             expressServiceFee: Number(expressFee) || 100,
             urgentServiceFee: Number(urgentFee) || 150,
@@ -303,15 +304,19 @@ export default function SystemSettingsDiagnostics({
       if (res.ok) {
         await fetchPlatformSettings();
         window.dispatchEvent(new Event('cs_settings_changed'));
-        fetch('/api/revalidate', {
+        const revalRes = await fetch('/api/revalidate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ paths: ['/', '/jobs', '/latest-jobs', '/todays-jobs', '/rss.xml', '/sitemap.xml'] }),
-        }).catch(() => {});
-        setSettingsSuccess('প্ল্যাটফর্মের সকল সেটিংস ও কনফিগারেশন সফলভাবে ডাটাবেসে সংরক্ষিত হয়েছে!');
+        }).catch(() => null);
+        if (!revalRes || !revalRes.ok) {
+          setSettingsSuccess('সেটিংস ডাটাবেসে সংরক্ষিত হয়েছে (সতর্কতা: ক্যাশ রিভ্যালিডেশন সম্পন্ন হয়নি)।');
+        } else {
+          setSettingsSuccess('প্ল্যাটফর্মের সকল সেটিংস ও কনফিগারেশন সফলভাবে ডাটাবেসে সংরক্ষিত হয়েছে!');
+        }
         setTimeout(() => setSettingsSuccess(null), 4000);
       } else {
-        const d = await res.json();
+        const d = await res.json().catch(() => ({}));
         showAlert(d.error || 'সেটিংস সংরক্ষণে ত্রুটি');
       }
     } catch {
@@ -326,12 +331,16 @@ export default function SystemSettingsDiagnostics({
     if (!newStaffName.trim() || !newStaffEmail.trim()) return;
 
     const apiRole = newStaffRole === 'সুপার অ্যাডমিন' ? 'ADMIN' : newStaffRole === 'অপারেশনস মডারেটর' ? 'EDITOR' : 'OPERATOR';
-    const permissions = newStaffRole === 'সুপার অ্যাডমিন' ? ['সকল পারমিশন'] : ['সীমিত অপারেটর এক্সেস'];
+    const permissions =
+      newStaffRole === 'সুপার অ্যাডমিন'
+        ? ['সকল পারমিশন']
+        : newStaffRole === 'ফাইন্যান্স অফিসার'
+        ? ['ফাইন্যান্স ও পেমেন্ট এক্সেস']
+        : ['সীমিত অপারেটর এক্সেস'];
 
     try {
-      const res = await fetch('/api/admin/staff', {
+      const res = await fetchAdmin('/api/admin/staff', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           name: newStaffName.trim(),
           email: newStaffEmail.trim(),
@@ -352,25 +361,23 @@ export default function SystemSettingsDiagnostics({
           permissions,
         };
         setStaffList([...staffList, newMember]);
+        setShowAddStaffModal(false);
+        setNewStaffName('');
+        setNewStaffEmail('');
+        setNewStaffPhone('');
       } else {
-        showAlert(data?.message || 'স্টাফ যোগ করতে ব্যর্থ হয়েছে');
+        showAlert(data?.message || data?.error || 'স্টাফ যোগ করতে ব্যর্থ হয়েছে');
       }
     } catch {
       showAlert('সার্ভার এরর');
-    } finally {
-      setShowAddStaffModal(false);
-      setNewStaffName('');
-      setNewStaffEmail('');
-      setNewStaffPhone('');
     }
   };
 
   const handleDeleteStaff = async (id: string, name: string) => {
     if (!await showConfirm(`আপনি কি নিশ্চিত যে "${name}" স্টাফ অ্যাকাউন্টটি মুছে ফেলতে চান?`)) return;
     try {
-      const res = await fetch(`/api/admin/staff/${id}`, {
+      const res = await fetchAdmin(`/api/admin/staff/${id}`, {
         method: 'DELETE',
-        headers: getAdminHeaders(),
       });
       if (res.ok) {
         setStaffList((prev) => prev.filter((s) => s.id !== id));
@@ -698,7 +705,28 @@ export default function SystemSettingsDiagnostics({
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               <button
                 type="button"
-                onClick={onDownloadBackup}
+                onClick={() => {
+                  if (onDownloadBackup) {
+                    onDownloadBackup();
+                  } else {
+                    const snapshot = {
+                      exportedAt: new Date().toISOString(),
+                      candidates,
+                      applications,
+                      jobs,
+                      sources,
+                      drafts,
+                      stats,
+                    };
+                    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `chakri-sheba-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  }
+                }}
                 className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center gap-2 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
@@ -856,7 +884,7 @@ export default function SystemSettingsDiagnostics({
                       <td className="py-2.5 px-3">
                         <div className="flex flex-wrap gap-1 max-w-xs">
                           {stf.permissions.map((p, idx) => (
-                            <span key={idx} className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[10px]">
+                            <span key={idx} className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]">
                               {p}
                             </span>
                           ))}
@@ -922,7 +950,7 @@ export default function SystemSettingsDiagnostics({
                       required
                       value={newStaffEmail}
                       onChange={(e) => setNewStaffEmail(e.target.value)}
-                      placeholder="staff@job-portal.moshiur.pro"
+                      placeholder="staff@example.com"
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800"
                     />
                   </div>
