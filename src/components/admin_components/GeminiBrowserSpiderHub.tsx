@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { JobCircular } from '@/types';
 import JobLogo from '@/components/shared/JobLogo';
-import { getAdminHeaders } from '@/lib/axios';
+import { ensureAdminSession, fetchAdmin } from '@/lib/axios';
 import FluidTabBar from './layout/FluidTabBar';
 import { toBanglaNumber } from '@/lib/utils';
 
@@ -72,10 +72,7 @@ export default function GeminiBrowserSpiderHub({
   const fetchStatus = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/admin/spider/gemini-browser', {
-        headers: getAdminHeaders(),
-        credentials: 'include'
-      });
+      const res = await fetchAdmin('/api/admin/spider/gemini-browser');
       const data = await res.json();
       if (res.ok && data.success) {
         setSpiderStatus(data);
@@ -137,10 +134,8 @@ export default function GeminiBrowserSpiderHub({
   const handleToggleAutoPublish = async () => {
     setIsTogglingAutoPublish(true);
     try {
-      const res = await fetch('/api/admin/spider/gemini-browser', {
+      const res = await fetchAdmin('/api/admin/spider/gemini-browser', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({ action: 'toggle_auto_publish' })
       });
       const data = await res.json();
@@ -160,10 +155,8 @@ export default function GeminiBrowserSpiderHub({
   const handleRunSync = async () => {
     setIsSyncing(true);
     try {
-      const res = await fetch('/api/admin/spider/gemini-browser', {
+      const res = await fetchAdmin('/api/admin/spider/gemini-browser', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({ action: 'sync', limit: 35 })
       });
       const data = await res.json();
@@ -193,16 +186,14 @@ export default function GeminiBrowserSpiderHub({
         const formData = new FormData();
         formData.append('file', extractorPdfFile);
 
-        const adminHeaders: Record<string, string> = {};
-        if (typeof window !== 'undefined') {
-          const token = localStorage.getItem('cs_access_token') || localStorage.getItem('accessToken');
-          if (token) adminHeaders['Authorization'] = `Bearer ${token}`;
+        const sessionOk = await ensureAdminSession();
+        if (!sessionOk) {
+          showToast('আপনার অ্যাডমিন সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে পুনরায় লগইন করুন।', 'error');
+          return;
         }
 
-        const res = await fetch('/api/admin/spider/upload-pdf-parse', {
+        const res = await fetchAdmin('/api/admin/spider/upload-pdf-parse', {
           method: 'POST',
-          credentials: 'include',
-          headers: adminHeaders,
           body: formData
         });
 
@@ -236,10 +227,8 @@ export default function GeminiBrowserSpiderHub({
     setIsExtractingCircular(true);
     setExtractedCircularResult(null);
     try {
-      const res = await fetch('/api/admin/spider/gemini-browser', {
+      const res = await fetchAdmin('/api/admin/spider/gemini-browser', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({ action: 'parse_circular', pdfUrl: url })
       });
       const data = await res.json();
@@ -266,10 +255,8 @@ export default function GeminiBrowserSpiderHub({
         publicationStatus: publishImmediately ? 'PUBLISHED' : 'DRAFT'
       };
 
-      const res = await fetch('/api/admin/spider/gemini-browser', {
+      const res = await fetchAdmin('/api/admin/spider/gemini-browser', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({
           action: 'save_extracted_job',
           job: jobToSave
@@ -294,10 +281,8 @@ export default function GeminiBrowserSpiderHub({
   const handleTogglePublish = async (job: JobCircular) => {
     setActionJobId(job.id);
     try {
-      const res = await fetch('/api/admin/spider/gemini-browser', {
+      const res = await fetchAdmin('/api/admin/spider/gemini-browser', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({ action: 'toggle_publish', jobId: job.id })
       });
       const data = await res.json();
@@ -318,8 +303,10 @@ export default function GeminiBrowserSpiderHub({
   const handleDeleteJobItem = async (job: JobCircular) => {
     if (await showConfirm(`আপনি কি নিশ্চিতভাবে "${job.title}" সার্কুলারটি মুছে ফেলতে চান?`)) {
       if (onDeleteJob) {
-        onDeleteJob(job.id, job.title);
+        await onDeleteJob(job.id, job.title);
       }
+      await fetchStatus();
+      if (onRefreshData) onRefreshData();
     }
   };
 
@@ -346,10 +333,8 @@ export default function GeminiBrowserSpiderHub({
     }
     setIsBulkProcessing(true);
     try {
-      const res = await fetch('/api/admin/spider/gemini-browser', {
+      const res = await fetchAdmin('/api/admin/spider/gemini-browser', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({ action: 'bulk_delete', jobIds: selectedJobIds })
       });
       const data = await res.json();
@@ -373,10 +358,8 @@ export default function GeminiBrowserSpiderHub({
     setIsBulkProcessing(true);
     const action = targetStatus === 'PUBLISHED' ? 'bulk_publish' : 'bulk_draft';
     try {
-      const res = await fetch('/api/admin/spider/gemini-browser', {
+      const res = await fetchAdmin('/api/admin/spider/gemini-browser', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({ action, jobIds: selectedJobIds })
       });
       const data = await res.json();
@@ -766,7 +749,9 @@ export default function GeminiBrowserSpiderHub({
             <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
               <span className="text-[10px] font-bold text-slate-500 uppercase">সরকারি আবেদন ফি</span>
               <div className="text-xs font-black text-slate-900 mt-0.5">
-                {extractedCircularResult.govtFee ? `৳${extractedCircularResult.govtFee}` : (extractedCircularResult.feeRange || '৳২০০')}
+                {extractedCircularResult.govtFee !== undefined && extractedCircularResult.govtFee !== null && extractedCircularResult.govtFee !== ''
+                  ? (Number(extractedCircularResult.govtFee) === 0 ? 'বিনামূল্যে (৳০)' : `৳${extractedCircularResult.govtFee}`)
+                  : (extractedCircularResult.feeRange || 'উল্লেখ নেই')}
               </div>
             </div>
           </div>
