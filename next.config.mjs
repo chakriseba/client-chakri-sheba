@@ -3,7 +3,7 @@ const isProd = process.env.NODE_ENV === 'production';
 
 const cspDirectives = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"} https://accounts.google.com https://apis.google.com https://www.googletagmanager.com https://www.clarity.ms https://api.labtoai.com`,
+  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"} https://accounts.google.com https://apis.google.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://api.labtoai.com`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   `img-src 'self' data: blob: https:${isProd ? '' : ' http://localhost:*'}`,
@@ -11,6 +11,8 @@ const cspDirectives = [
   "frame-src 'self' https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com https://www.googletagmanager.com blob:",
   "object-src 'self' blob:",
   "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
 ];
 
 const nextConfig = {
