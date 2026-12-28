@@ -65,6 +65,66 @@ const processQueue = (scope: RefreshScope, error: Error | null = null) => {
   refreshState[scope].failedQueue = [];
 };
 
+const notifyUserUnauthorized = (scope: RefreshScope) => {
+  if (scope === 'user' && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('cs_auth_unauthorized'));
+  }
+};
+
+async function refreshWithMutex(
+  scope: RefreshScope,
+  requestUrl: string,
+  via: 'axios' | 'fetch'
+): Promise<boolean> {
+  const state = refreshState[scope];
+
+  if (state.isRefreshing) {
+    try {
+      await new Promise((resolve, reject) => {
+        state.failedQueue.push({ resolve, reject });
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  state.isRefreshing = true;
+  const endpoint = getRefreshEndpoint(requestUrl);
+
+  try {
+    let ok = false;
+    if (via === 'axios') {
+      const refreshRes = await axios.post(endpoint, {}, { withCredentials: true });
+      ok = refreshRes.status === 200 && Boolean(refreshRes.data?.success);
+    } else {
+      const refreshRes = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const data = await refreshRes.json().catch(() => null);
+      ok = refreshRes.status === 200 && Boolean(data?.success);
+    }
+
+    if (ok) {
+      processQueue(scope, null);
+      return true;
+    }
+
+    const err = new Error('Session refresh failed');
+    processQueue(scope, err);
+    notifyUserUnauthorized(scope);
+    return false;
+  } catch (refreshErr) {
+    processQueue(scope, refreshErr instanceof Error ? refreshErr : new Error('Session refresh failed'));
+    notifyUserUnauthorized(scope);
+    return false;
+  } finally {
+    state.isRefreshing = false;
+  }
+}
+
 axiosInstance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => config,
   (error) => Promise.reject(error)
@@ -80,42 +140,13 @@ axiosInstance.interceptors.response.use(
 
     if (error.response?.status === 401 && !originalRequest?._retry && !isAuthRoute) {
       const scope: RefreshScope = isAdminContext(requestUrl) ? 'admin' : 'user';
-      const state = refreshState[scope];
-
-      if (state.isRefreshing) {
-        return new Promise((resolve, reject) => {
-          state.failedQueue.push({ resolve, reject });
-        })
-          .then(() => axiosInstance(originalRequest))
-          .catch((err) => Promise.reject(err));
-      }
-
       originalRequest._retry = true;
-      state.isRefreshing = true;
 
-      try {
-        const refreshRes = await axios.post(
-          getRefreshEndpoint(requestUrl),
-          {},
-          { withCredentials: true }
-        );
-
-        if (refreshRes.status === 200 && refreshRes.data?.success) {
-          processQueue(scope, null);
-          return axiosInstance(originalRequest);
-        } else {
-          processQueue(scope, new Error('Session refresh failed'));
-          return Promise.reject(error);
-        }
-      } catch (refreshErr) {
-        processQueue(scope, refreshErr as Error);
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new Event('cs_auth_unauthorized'));
-        }
-        return Promise.reject(refreshErr);
-      } finally {
-        state.isRefreshing = false;
+      const refreshed = await refreshWithMutex(scope, requestUrl, 'axios');
+      if (refreshed) {
+        return axiosInstance(originalRequest);
       }
+      return Promise.reject(error);
     }
 
     return Promise.reject(error);
@@ -124,7 +155,7 @@ axiosInstance.interceptors.response.use(
 
 /**
  * Cookie-authenticated fetch wrapper for multipart/FormData uploads and streaming endpoints
- * with transparent 401 token refresh fallback.
+ * with mutex-serialized transparent 401 token refresh fallback.
  */
 export async function fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
   const exec = () =>
@@ -137,33 +168,33 @@ export async function fetchWithAuth(url: string, options: RequestInit = {}): Pro
   const isAuthRoute = isAuthBypassRoute(url);
 
   if (res.status === 401 && !isAuthRoute) {
-    try {
-      const refreshRes = await fetch(getRefreshEndpoint(url), {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (refreshRes.ok) {
-        res = await exec();
-      }
-    } catch {
-      // Return original 401 if refresh network request fails
+    const scope: RefreshScope = isAdminContext(url) ? 'admin' : 'user';
+    const refreshed = await refreshWithMutex(scope, url, 'fetch');
+    if (refreshed) {
+      res = await exec();
     }
   }
   return res;
 }
 
-export const getAdminHeaders = (): Record<string, string> => {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('cs_access_token') || localStorage.getItem('accessToken');
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
+/**
+ * Lightweight pre-flight check that silently refreshes candidate accessToken
+ * before sending large multipart bodies.
+ */
+export async function ensureCandidateSession(): Promise<boolean> {
+  try {
+    const res = await fetchWithAuth('/api/auth/me', { method: 'GET', cache: 'no-store' });
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => null);
+    return Boolean(data?.isLoggedIn);
+  } catch {
+    return false;
   }
-  return headers;
-};
+}
+
+export const getAdminHeaders = (): Record<string, string> => ({
+  'Content-Type': 'application/json',
+});
 
 export const ADMIN_REQ_HEADERS: Record<string, string> = {
   'Content-Type': 'application/json',
