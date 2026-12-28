@@ -66,10 +66,12 @@ export default function GoogleSignInButton({
           client_id: clientId,
           callback: handleCredentialResponse,
         });
+        const containerWidth = googleBtnRef.current.offsetWidth || 320;
+        const safeWidth = Math.min(400, Math.max(200, Math.floor(containerWidth)));
         window.google.accounts.id.renderButton(googleBtnRef.current, {
           theme: 'outline',
           size: 'large',
-          width: '100%',
+          width: safeWidth,
           text: 'continue_with',
           shape: 'rectangular',
           locale: 'bn'
@@ -85,22 +87,31 @@ export default function GoogleSignInButton({
 
     const scriptId = 'google-gsi-script';
     let script = document.getElementById(scriptId) as HTMLScriptElement | null;
+    let addedListener = false;
     if (!script) {
       script = document.createElement('script');
       script.id = scriptId;
       script.src = 'https://accounts.google.com/gsi/client';
       script.async = true;
       script.defer = true;
-      script.onload = initializeGoogle;
+      script.addEventListener('load', initializeGoogle);
+      addedListener = true;
       document.head.appendChild(script);
     } else {
       script.addEventListener('load', initializeGoogle);
+      addedListener = true;
     }
+
+    return () => {
+      if (script && addedListener) {
+        script.removeEventListener('load', initializeGoogle);
+      }
+    };
   }, [clientId]);
 
   const handleFallbackClick = () => {
     if (!clientId) {
-      onError?.('Google OAuth এখনো কনফিগার করা হয়নি। frontend/.env.local এবং backend/.env ফাইলে GOOGLE_CLIENT_ID সেট করলে গুগল লগইন সরাসরি কাজ করবে।');
+      onError?.('এই মুহূর্তে গুগল সাইন-ইন সেবাটি উপলব্ধ নেই। অনুগ্রহ করে ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।');
       return;
     }
     if (window.google?.accounts?.id) {
