@@ -57,12 +57,42 @@ import {
 } from 'lucide-react';
 import { PageRecord, PageSection, SectionType, PageRevision } from '@/types';
 import BuilderLeftSidebar from '@/components/admin_components/builder/BuilderLeftSidebar';
-import BuilderRightInspector from '@/components/admin_components/builder/BuilderRightInspector';
 import BuilderPublishModal from '@/components/admin_components/builder/BuilderPublishModal';
 import { PRESET_PAGE_TEMPLATES } from '@/components/admin_components/builder/templates/presetTemplates';
 import { RotateCcw, RotateCw } from 'lucide-react';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { CustomSelect } from '@/components/ui/Select';
+
+const SITE_ORIGIN = (process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/$/, '');
+
+const normalizePagePath = (slug?: string | null): string => {
+  const raw = String(slug || '').trim();
+  if (!raw || raw === 'home' || raw === '/home' || raw === 'home-cms-draft' || raw === '/home-cms-draft') return '/';
+  return raw.startsWith('/') ? raw : `/${raw}`;
+};
+
+const sanitizeHtml = (html: string): string => {
+  if (!html) return '';
+  return html
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<script[^>]*\/?>/gi, '')
+    .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<object[\s\S]*?>[\s\S]*?<\/object>/gi, '')
+    .replace(/<embed[^>]*\/?>/gi, '')
+    .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src|action)\s*=\s*(["'])\s*javascript:[\s\S]*?\2/gi, '$1=$2#$2');
+};
+
+const sanitizeCss = (css: string): string => {
+  if (!css) return '';
+  return css
+    .replace(/@import[^;]*;?/gi, '')
+    .replace(/expression\s*\([^)]*\)/gi, '')
+    .replace(/javascript\s*:/gi, '')
+    .replace(/behavior\s*:[^;]*;?/gi, '')
+    .replace(/<\/style/gi, '');
+};
 
 interface WebsiteBuilderProps {
   initialPageId?: string;
@@ -155,12 +185,12 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
   const [chromeAnnouncementText, setChromeAnnouncementText] = useState('সরকারি ও ব্যাংক চাকরির শতভাগ নির্ভুল অনলাইন আবেদন ও এসএমএস ট্র্যাকিং সেবা সক্রিয় রয়েছে।');
   const [chromeAnnouncementUrl, setChromeAnnouncementUrl] = useState('/jobs');
   const [chromeAnnouncementEnabled, setChromeAnnouncementEnabled] = useState(true);
-  const [chromeWhatsapp, setChromeWhatsapp] = useState('8801774366643');
+  const [chromeWhatsapp, setChromeWhatsapp] = useState('');
   const [chromeWhatsappButtonText, setChromeWhatsappButtonText] = useState('WhatsApp');
   const [chromeFooterAbout, setChromeFooterAbout] = useState('বাংলাদেশের চাকরিপ্রার্থীদের বিশ্বস্ত ডিজিটাল প্ল্যাটফর্ম। ঘরে বসেই সকল সরকারি, ব্যাংক ও শীর্ষ বেসরকারি চাকরির শতভাগ যাচাইকৃত বিজ্ঞপ্তি ও সঠিক নিয়মে অনলাইন আবেদন সহায়তা।');
   const [chromeFooterColumns, setChromeFooterColumns] = useState<{ id: string; title: string; links: { label: string; url: string }[] }[]>(DEFAULT_FOOTER_COLUMNS);
   const [chromeFooterDisclaimer, setChromeFooterDisclaimer] = useState('সতর্কতা: চাকরি সেবা কোনো সরকারি বা নিয়োগকারী প্রতিষ্ঠান নয়। আমরা বিভিন্ন অফিশিয়াল ওয়েবসাইট ও জাতীয় পত্রিকা থেকে সংগৃহীত চাকরির তথ্য ও সার্কুলার প্রকাশ করি এবং চাকরিপ্রার্থীদের সুবিধার্থে সঠিক নিয়মে ফর্ম পূরণে পেশাদার সহায়তা প্রদান করি।');
-  const [chromeCopyrightText, setChromeCopyrightText] = useState('© ২০২৬ চাকরিসেবা BD (ChakriSheba.com) • সর্বস্বত্ব সংরক্ষিত।');
+  const [chromeCopyrightText, setChromeCopyrightText] = useState('© ২০২৬ চাকরি সেবা • সর্বস্বত্ব সংরক্ষিত।');
   const [chromeExpandedFooterColId, setChromeExpandedFooterColId] = useState<string | null>(null);
   const [chromeMenuItems, setChromeMenuItems] = useState<{ id: string; label: string; href: string; badge?: string; badgeColor?: string; dropdown?: { label: string; href: string }[] }[]>([]);
   const [chromeModalTab, setChromeModalTab] = useState<'general' | 'menu' | 'auth-buttons' | 'footer'>('general');
@@ -288,9 +318,8 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
           stickyHeader: chromeStickyHeader
         }
       };
-      const res = await fetch('/api/admin/settings', {
+      const res = await fetchAdmin('/api/admin/settings', {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify(payload)
       });
       if (res.ok) {
@@ -318,16 +347,20 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
   const fetchPages = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/admin/pages', {
-        headers: getAdminHeaders()
-      });
+      const res = await fetchAdmin('/api/admin/pages');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || errData.message || `পৃষ্ঠা লোড ব্যর্থ হয়েছে (${res.status})`);
+      }
       const data = await res.json();
       if (data.pages && Array.isArray(data.pages)) {
         setPages(data.pages);
-        if (data.pages.length > 0 && !selectedPageId) {
-          setSelectedPageId(data.pages[0].id);
-          if (data.pages[0].sections?.length > 0) {
-            setActiveSectionId(data.pages[0].sections[0].id);
+        if (data.pages.length > 0) {
+          const matched = data.pages.find((p: PageRecord) => p.id === selectedPageId || p.slug === selectedPageId);
+          const targetPage = matched || data.pages[0];
+          setSelectedPageId(targetPage.id);
+          if (!activeSectionId && targetPage.sections?.length > 0) {
+            setActiveSectionId(targetPage.sections[0].id);
           }
         }
       }
@@ -341,7 +374,9 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
   const currentPage = pages.find(p => p.id === selectedPageId) || pages[0];
 
   const updateCurrentPage = (updater: (prev: PageRecord) => PageRecord) => {
-    setPages(prev => prev.map(p => p.id === selectedPageId ? updater(p) : p));
+    const targetId = currentPage?.id;
+    if (!targetId) return;
+    setPages(prev => prev.map(p => p.id === targetId ? updater(p) : p));
   };
 
   const handleMoveSection = (index: number, direction: 'up' | 'down') => {
@@ -349,6 +384,7 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
     const sections = [...currentPage.sections];
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= sections.length) return;
+    pushHistory(currentPage.sections);
     const temp = sections[index];
     sections[index] = sections[targetIndex];
     sections[targetIndex] = temp;
@@ -357,6 +393,7 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
 
   const handleDuplicateSection = (index: number) => {
     if (!currentPage) return;
+    pushHistory(currentPage.sections);
     const sections = [...currentPage.sections];
     const original = sections[index];
     const copy: PageSection = {
@@ -375,6 +412,7 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
       showAlert('পৃষ্ঠায় অন্তত একটি সেকশন থাকা আবশ্যক!');
       return;
     }
+    pushHistory(currentPage.sections);
     const sections = currentPage.sections.filter((_, i) => i !== index);
     updateCurrentPage(p => ({ ...p, sections }));
     setActiveSectionId(null);
@@ -382,6 +420,7 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
 
   const handleAddSection = (type: SectionType) => {
     if (!currentPage) return;
+    pushHistory(currentPage.sections);
     const newSec: PageSection = {
       id: 'sec-' + Date.now(),
       type,
@@ -467,9 +506,8 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
     if (!currentPage) return;
     try {
       setSaveStatus(isPublish ? 'ওয়েবসাইটে প্রকাশ করা হচ্ছে...' : 'ড্রাফট সংরক্ষণ হচ্ছে...');
-      const res = await fetch('/api/admin/pages/' + currentPage.id, {
+      const res = await fetchAdmin('/api/admin/pages/' + currentPage.id, {
         method: 'PUT',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           ...currentPage,
           action: isPublish ? 'publish' : 'save_draft'
@@ -505,9 +543,8 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
     }
     if (!await showConfirm(`আপনি কি নিশ্চিতভাবে "${currentPage.title}" পৃষ্ঠাটি মুছে ফেলতে চান?`)) return;
     try {
-      const res = await fetch('/api/admin/pages/' + currentPage.id, {
+      const res = await fetchAdmin('/api/admin/pages/' + currentPage.id, {
         method: 'DELETE',
-        headers: getAdminHeaders()
       });
       const data = await res.json();
       if (data.success) {
@@ -538,9 +575,8 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
     e.preventDefault();
     if (!newPageTitle.trim() || !newPageSlug.trim()) return;
     try {
-      const res = await fetch('/api/admin/pages', {
+      const res = await fetchAdmin('/api/admin/pages', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           title: newPageTitle,
           slug: newPageSlug
@@ -647,16 +683,13 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
               }
             }}
             onMoveSection={(idx, dir) => {
-              pushHistory(currentPage.sections);
               handleMoveSection(idx, dir);
             }}
             onReorderSections={handleReorderSections}
             onDuplicateSection={(idx) => {
-              pushHistory(currentPage.sections);
               handleDuplicateSection(idx);
             }}
             onDeleteSection={(idx) => {
-              pushHistory(currentPage.sections);
               handleDeleteSection(idx);
             }}
             onToggleSectionVisibility={(id) => {
@@ -669,7 +702,9 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
             onApplyTemplate={handleApplyTemplate}
             onOpenChromeSettings={() => setShowChromeSettingsModal(true)}
             onSelectMediaImage={(url) => {
+              if (!url) return;
               if (activeSection) {
+                pushHistory(currentPage.sections);
                 updateCurrentPage(p => ({
                   ...p,
                   sections: p.sections.map(s => s.id === activeSection.id ? {
@@ -703,7 +738,7 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
                       <div className="w-2.5 h-2.5 rounded-full bg-emerald-400"></div>
                     </div>
                     <div className="font-mono bg-white px-3 py-0.5 rounded-md border border-slate-200 text-[10px] text-slate-700 font-bold truncate max-w-xs">
-                      https://job-portal.moshiur.pro{currentPage?.slug === '/home-cms-draft' ? '/' : (currentPage?.slug || '/')}
+                      {SITE_ORIGIN}{normalizePagePath(currentPage?.slug)}
                     </div>
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -722,7 +757,7 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
                       <span>রিলোড</span>
                     </button>
                     <a
-                      href={currentPage?.slug === '/home-cms-draft' ? '/' : (currentPage?.slug || '/')}
+                      href={normalizePagePath(currentPage?.slug)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg text-emerald-800 flex items-center gap-1 text-[11px] font-bold"
@@ -740,7 +775,7 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
                 <div className="w-full flex justify-center bg-slate-100/60 p-2 sm:p-4 overflow-x-auto min-h-[780px]">
                   <iframe
                     key={iframeKey}
-                    src={currentPage?.slug === '/home-cms-draft' ? '/' : (currentPage?.slug || '/')}
+                    src={normalizePagePath(currentPage?.slug)}
                     title="Live Website Preview"
                     style={{
                       width: viewport === 'mobile' ? '375px' : viewport === 'tablet' ? '768px' : '100%',
@@ -770,7 +805,7 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
                     <div className="w-2.5 h-2.5 rounded-full bg-emerald-400"></div>
                   </div>
                   <div className="font-mono bg-white px-3 py-0.5 rounded-md border border-slate-200 text-[10px] text-slate-600 truncate max-w-[200px]">
-                    https://job-portal.moshiur.pro{currentPage?.slug}
+                    {SITE_ORIGIN}{normalizePagePath(currentPage?.slug)}
                   </div>
                   <span className="font-bold text-[10px] text-emerald-700 uppercase">{viewport} ({currentPage?.status})</span>
                 </div>
@@ -1163,22 +1198,20 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
 
                         {sec.type === 'stats' && (
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-2">
-                            <div className="p-3 bg-white/10 rounded-xl">
-                              <span className="text-2xl font-black block">৫২,০০০+</span>
-                              <span className="text-[11px] opacity-80">সফল আবেদন</span>
-                            </div>
-                            <div className="p-3 bg-white/10 rounded-xl">
-                              <span className="text-2xl font-black block">১০০%</span>
-                              <span className="text-[11px] opacity-80">টেলিটক সামঞ্জস্য</span>
-                            </div>
-                            <div className="p-3 bg-white/10 rounded-xl">
-                              <span className="text-2xl font-black block">৬৪ জেলা</span>
-                              <span className="text-[11px] opacity-80">সারাদেশে কভারেজ</span>
-                            </div>
-                            <div className="p-3 bg-white/10 rounded-xl">
-                              <span className="text-2xl font-black block">২৪/৭</span>
-                              <span className="text-[11px] opacity-80">সাপোর্ট হেল্পলাইন</span>
-                            </div>
+                            {(Array.isArray(sec.content?.items) && sec.content.items.length > 0
+                              ? sec.content.items
+                              : [
+                                  { value: '—', label: 'আইটেম ১' },
+                                  { value: '—', label: 'আইটেম ২' },
+                                  { value: '—', label: 'আইটেম ৩' },
+                                  { value: '—', label: 'আইটেম ৪' },
+                                ]
+                            ).map((item: any, si: number) => (
+                              <div key={`${item?.label || 'stat'}-${si}`} className="p-3 bg-white/10 rounded-xl">
+                                <span className="text-2xl font-black block">{item?.value || '—'}</span>
+                                <span className="text-[11px] opacity-80">{item?.label || ''}</span>
+                              </div>
+                            ))}
                           </div>
                         )}
 
@@ -1193,12 +1226,12 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
                         )}
 
                         {sec.type === 'custom-html' && (
-                          <div className="text-left space-y-2">
+                          <div className="text-left space-y-2" data-section-id={sec.id}>
                             {sec.content?.customCss && (
-                              <style dangerouslySetInnerHTML={{ __html: `[data-section-id="${sec.id}"] { ${sec.content.customCss} }` }} />
+                              <style dangerouslySetInnerHTML={{ __html: `[data-section-id="${sec.id}"] { ${sanitizeCss(sec.content.customCss)} }` }} />
                             )}
                             {sec.content?.bodyHtml ? (
-                              <div dangerouslySetInnerHTML={{ __html: sec.content.bodyHtml }} />
+                              <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(sec.content.bodyHtml) }} />
                             ) : (
                               <div className="p-4 rounded-xl border border-dashed border-slate-300 text-xs text-slate-500 text-center">
                                 কাস্টম HTML সেকশন — ডানপাশের ইন্সপেক্টর থেকে HTML/CSS কোড লিখুন।
@@ -1468,6 +1501,55 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
                       }}
                       placeholder="<p>কাস্টম এইচটিএমএল বা টেবিল এখানে পেস্ট করতে পারেন...</p>"
                       className="w-full px-3 py-1.5 bg-slate-900 text-emerald-400 font-mono text-[11px] rounded-xl border border-slate-800"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* CUSTOM HTML & CSS INLINE EDITOR */}
+              {activeSection.type === 'custom-html' && (
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5 mb-1">
+                      <Code className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>কাস্টম HTML কোড (সুরক্ষিত স্যানিটাইজড প্রিভিউ)</span>
+                    </label>
+                    <textarea
+                      rows={6}
+                      value={activeSection.content?.bodyHtml || ''}
+                      onChange={(e) => {
+                        const bodyHtml = e.target.value;
+                        updateCurrentPage(p => ({
+                          ...p,
+                          sections: p.sections.map(s => s.id === activeSection.id ? {
+                            ...s,
+                            content: { ...s.content, bodyHtml }
+                          } : s)
+                        }));
+                      }}
+                      placeholder="<div class='p-6 bg-emerald-50 rounded-2xl'>...</div>"
+                      className="w-full px-3 py-2 bg-slate-900 text-emerald-400 font-mono text-[11px] rounded-xl border border-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                      কাস্টম CSS কোড (এই সেকশনে প্রযোজ্য)
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={activeSection.content?.customCss || ''}
+                      onChange={(e) => {
+                        const customCss = e.target.value;
+                        updateCurrentPage(p => ({
+                          ...p,
+                          sections: p.sections.map(s => s.id === activeSection.id ? {
+                            ...s,
+                            content: { ...s.content, customCss }
+                          } : s)
+                        }));
+                      }}
+                      placeholder="border-radius: 16px;"
+                      className="w-full px-3 py-2 bg-slate-900 text-sky-300 font-mono text-[11px] rounded-xl border border-slate-800"
                     />
                   </div>
                 </div>
@@ -2806,7 +2888,7 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
                       value={chromeWhatsapp}
                       onChange={(e) => setChromeWhatsapp(e.target.value)}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-mono text-slate-900"
-                      placeholder="8801774366643"
+                      placeholder="8801XXXXXXXXX"
                     />
                   </div>
                   <div>
@@ -3447,7 +3529,7 @@ export default function WebsiteBuilder({ initialPageId, onNavigateToPages }: Web
                     value={chromeCopyrightText}
                     onChange={(e) => setChromeCopyrightText(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-xs font-semibold"
-                    placeholder="© ২০২৬ চাকরিসেবা BD (ChakriSheba.com) • সর্বস্বত্ব সংরক্ষিত।"
+                    placeholder="© ২০২৬ চাকরি সেবা • সর্বস্বত্ব সংরক্ষিত।"
                   />
                 </div>
               </div>
