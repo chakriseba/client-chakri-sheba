@@ -578,8 +578,8 @@ function JobListingViewContent({
             str.includes('অষ্টম') || 
             str.includes('৮ম') || 
             str.includes('জুনিয়র স্কুল') ||
-            job.grade.includes('২০তম') || 
-            job.grade.includes('১৯তম') ||
+            (job.grade || '').includes('২০তম') || 
+            (job.grade || '').includes('১৯তম') ||
             job.title.includes('অফিস সহায়ক') ||
             job.title.includes('নিরাপত্তা প্রহরী') ||
             job.title.includes('পরিচ্ছন্নতাকর্মী') ||
@@ -598,9 +598,9 @@ function JobListingViewContent({
             str.includes('দাখিল') || 
             str.includes('মাধ্যমিক') || 
             str.includes('ভোকেশনাল') ||
-            job.grade.includes('১৬তম') ||
-            job.grade.includes('১৭তম') ||
-            job.grade.includes('১৮তম')
+            (job.grade || '').includes('১৬তম') ||
+            (job.grade || '').includes('১৭তম') ||
+            (job.grade || '').includes('১৮তম')
           );
           if (!matchesSsc) return false;
           break;
@@ -615,11 +615,11 @@ function JobListingViewContent({
             str.includes('উচ্চ মাধ্যমিক') || 
             str.includes('উচ্চমাধ্যমিক') || 
             str.includes('আলিম') ||
-            job.grade.includes('১১তম') ||
-            job.grade.includes('১২তম') ||
-            job.grade.includes('১৩তম') ||
-            job.grade.includes('১৪তম') ||
-            job.grade.includes('১৫তম')
+            (job.grade || '').includes('১১তম') ||
+            (job.grade || '').includes('১২তম') ||
+            (job.grade || '').includes('১৩তম') ||
+            (job.grade || '').includes('১৪তম') ||
+            (job.grade || '').includes('১৫তম')
           );
           if (!matchesHsc) return false;
           break;
@@ -654,8 +654,8 @@ function JobListingViewContent({
             str.includes('b.sc') || 
             str.includes('bba') || 
             str.includes('বাণিজ্য/বিজ্ঞান/মানবিক') ||
-            job.grade.includes('৯ম') ||
-            job.grade.includes('১০ম')
+            (job.grade || '').includes('৯ম') ||
+            (job.grade || '').includes('১০ম')
           );
           if (!matchesBachelor) return false;
           break;
@@ -696,11 +696,11 @@ function JobListingViewContent({
             str.includes('নির্বাহী প্রকৌশলী') ||
             str.includes('উপ-মহাব্যবস্থাপক') ||
             str.includes('প্রকল্প পরিচালক') ||
-            job.grade.includes('১ম গ্রেড') ||
-            job.grade.includes('২য় গ্রেড') ||
-            job.grade.includes('৩য় গ্রেড') ||
-            job.grade.includes('৪র্থ গ্রেড') ||
-            job.grade.includes('৫ম গ্রেড')
+            (job.grade || '').includes('১ম গ্রেড') ||
+            (job.grade || '').includes('২য় গ্রেড') ||
+            (job.grade || '').includes('৩য় গ্রেড') ||
+            (job.grade || '').includes('৪র্থ গ্রেড') ||
+            (job.grade || '').includes('৫ম গ্রেড')
           );
 
           if (isSenior) return false;
@@ -729,40 +729,17 @@ function JobListingViewContent({
           if (!isPartTime) return false;
           break;
         }
-        case 'marketing':
-          if (job.category !== 'private' && job.category !== 'bank') return false;
-          break;
-        case 'engineering':
-          if (
-            job.category !== 'engineer' && 
-            !job.title.includes('প্রকৌশলী') && 
-            !job.title.includes('ইঞ্জিনিয়ার') &&
-            !(job.positions && job.positions.some(p => p.title?.includes('প্রকৌশলী') || p.title?.includes('ইঞ্জিনিয়ার')))
-          ) return false;
-          break;
-        case 'accounting-finance':
-          if (
-            job.category !== 'bank' && 
-            !job.title.includes('অফিসার') && 
-            !job.title.includes('ক্যাশ') && 
-            !job.title.includes('হিসাব') && 
-            !job.title.includes('অডিট') && 
-            !job.organization.includes('কর') && 
-            !job.organization.includes('ট্যাক্স') &&
-            !(job.positions && job.positions.some(p => p.title?.includes('হিসাব') || p.title?.includes('অডিট') || p.title?.includes('ক্যাশ')))
-          ) return false;
-          break;
         case 'org-bb':
-          if (!job.organization.includes('বাংলাদেশ ব্যাংক')) return false;
+          if (!(job.organization || '').includes('বাংলাদেশ ব্যাংক')) return false;
           break;
         case 'org-bpsc':
-          if (!job.organization.includes('বিসিএস') && !job.organization.includes('কর্ম কমিশন') && job.category !== 'govt') return false;
+          if (!(job.organization || '').includes('বিসিএস') && !(job.organization || '').includes('কর্ম কমিশন') && job.category !== 'govt') return false;
           break;
         case 'org-ministries':
-          if (!job.organization.includes('মন্ত্রণালয়') && job.category !== 'govt') return false;
+          if (!(job.organization || '').includes('মন্ত্রণালয়') && job.category !== 'govt') return false;
           break;
         case 'org-directorates':
-          if (!job.organization.includes('অধিদপ্তর') && job.category !== 'govt') return false;
+          if (!(job.organization || '').includes('অধিদপ্তর') && job.category !== 'govt') return false;
           break;
         case 'all':
         default:
@@ -871,7 +848,7 @@ function JobListingViewContent({
       "@type": "ListItem",
       "position": idx + 1,
       "name": b.label,
-      "item": b.href ? `https://chakriseba.com${b.href}` : undefined
+      "item": b.href ? `${(process.env.NEXT_PUBLIC_SITE_URL || 'https://job-portal.moshiur.pro').replace(/\/+$/, '')}${b.href}` : undefined
     }))
   };
 
@@ -1194,7 +1171,17 @@ function JobListingViewContent({
               )}
               {selectedSalary !== 'all' && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md font-medium text-[11px]">
-                  বেতন: {selectedSalary === 'under_25k' ? '<২৫k' : selectedSalary === '25k_50k' ? '২৫k-৫০k' : '>৩৫k'}
+                  বেতন: {selectedSalary === 'govt_9_10'
+                    ? '৯ম–১০ম গ্রেড'
+                    : selectedSalary === 'govt_11_16'
+                      ? '১১তম–১৬তম গ্রেড'
+                      : selectedSalary === 'govt_17_20'
+                        ? '১৭তম–২০তম গ্রেড'
+                        : selectedSalary === 'under_25k'
+                          ? '<২৫k'
+                          : selectedSalary === '25k_50k'
+                            ? '২৫k-৫০k'
+                            : '>৩৫k'}
                   <button onClick={() => setSelectedSalary('all')} className="hover:text-rose-600 font-bold ml-0.5">×</button>
                 </span>
               )}
