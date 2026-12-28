@@ -36,19 +36,17 @@ function parseBengaliDateToIso(dateStr?: string): string | undefined {
     normalized = normalized.split(digit).join(String(idx));
   });
 
-  const directParse = Date.parse(normalized);
-  if (!isNaN(directParse)) {
-    try {
-      return new Date(directParse).toISOString().split('T')[0];
-    } catch {}
-  }
-
-  const slashMatch = normalized.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  const slashMatch = normalized.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
   if (slashMatch) {
     const day = slashMatch[1].padStart(2, '0');
     const month = slashMatch[2].padStart(2, '0');
     const year = slashMatch[3];
     return `${year}-${month}-${day}`;
+  }
+
+  const isoMatch = normalized.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
   }
 
   for (let i = 0; i < BANGLA_MONTHS.length; i++) {
@@ -62,6 +60,13 @@ function parseBengaliDateToIso(dateStr?: string): string | undefined {
         return `${year}-${numMonth}-${day}`;
       }
     }
+  }
+
+  const directParse = Date.parse(normalized);
+  if (!isNaN(directParse)) {
+    try {
+      return new Date(directParse).toISOString().split('T')[0];
+    } catch {}
   }
 
   return undefined;
@@ -240,11 +245,23 @@ export default async function SingleJobPage(props: Props) {
 
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://job-portal.moshiur.pro').replace(/\/+$/, '');
   const canonicalUrl = `${siteUrl}/jobs/${encodeURIComponent(job.slug || job.id)}`;
-  const datePostedRaw = parseBengaliDateToIso(job.publishedDate);
+  const datePostedRaw = parseBengaliDateToIso(
+    job.publishedDate || (job as any).publishedAt || (job as any).createdAt
+  );
   const datePosted = datePostedRaw ? `${datePostedRaw}T09:00:00+06:00` : new Date().toISOString();
   const validThroughRaw = parseBengaliDateToIso(job.deadline);
   const validThrough = validThroughRaw ? `${validThroughRaw}T17:00:00+06:00` : undefined;
   const salaryRange = parseSalaryRange(job.salary);
+  const rawEmpType = String((job as any).employmentType || '').toUpperCase();
+  const derivedEmploymentType = ['FULL_TIME', 'PART_TIME', 'CONTRACTOR', 'INTERN', 'TEMPORARY'].includes(rawEmpType)
+    ? rawEmpType
+    : /ইন্টার্ন|intern/i.test(job.title || '')
+      ? 'INTERN'
+      : /খণ্ডকালীন|পার্ট-টাইম|part[- ]?time/i.test(job.title || '')
+        ? 'PART_TIME'
+        : /চুক্তিভিত্তিক|contract/i.test(job.title || '')
+          ? 'CONTRACTOR'
+          : 'FULL_TIME';
 
   // 1. Google for Jobs - Rich JobPosting Schema
   const rawFeatureImg =
@@ -268,7 +285,7 @@ export default async function SingleJobPage(props: Props) {
       <p><strong>মোট শূন্যপদ:</strong> ${Number(job.totalPosts) || Number((job as any).totalPositions) || 1}টি</p>
       <p><strong>বেতন স্কেল:</strong> ${job.salary}</p>
       <p><strong>ন্যূনতম শিক্ষাগত যোগ্যতা:</strong> ${job.minEducation}</p>
-      <p><strong>বয়সসীমা:</strong> ${job.minAge ?? (job as any).eligibility?.minAge ?? 18} থেকে ${job.maxAge ?? (job as any).eligibility?.maxAge ?? 30} বছর (কোটা প্রার্থীদের ক্ষেত্রে ৩২ বছর পর্যন্ত প্রযোজ্য)</p>
+      <p><strong>বয়সসীমা:</strong> ${job.minAge ?? (job as any).eligibility?.minAge ?? 18} থেকে ${job.maxAge ?? (job as any).eligibility?.maxAge ?? 32} বছর (কোটা প্রার্থীদের ক্ষেত্রে ৩২ বছর পর্যন্ত প্রযোজ্য)</p>
       <p><strong>আবেদনের শেষ তারিখ ও সময়:</strong> ${job.deadline}</p>
       <p><strong>সরকারি ফি:</strong> ৳${job.govtFee} | <strong>সার্ভিস ফি:</strong> ৳${job.serviceFee}</p>
       <p><strong>আবেদনের লিংক:</strong> ${job.officialLink || 'অনলাইন পোর্টাল'}</p>
@@ -280,7 +297,7 @@ export default async function SingleJobPage(props: Props) {
     },
     "datePosted": datePosted,
     "validThrough": validThrough,
-    "employmentType": "FULL_TIME",
+    "employmentType": derivedEmploymentType,
     "directApply": true,
     "hiringOrganization": {
       "@type": "Organization",
@@ -400,7 +417,7 @@ export default async function SingleJobPage(props: Props) {
         "name": `প্রার্থীর সর্বোচ্চ ও সর্বনিম্ন বয়সসীমা কত হতে হবে?`,
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": `সাধারণ প্রার্থীদের জন্য বয়সসীমা ${job.minAge ?? (job as any).eligibility?.minAge ?? 18} থেকে ${job.maxAge ?? (job as any).eligibility?.maxAge ?? 30} বছর। তবে বীর মুক্তিযোদ্ধা/শহীদ মুক্তিযোদ্ধার সন্তান এবং শারীরিক প্রতিবন্ধী প্রার্থীদের ক্ষেত্রে সরকারি নিয়মানুযায়ী সর্বোচ্চ ৩২ বছর পর্যন্ত আবেদন গ্রহণযোগ্য। বয়স গণনার কাট-অফ তারিখ: ${job.ageCutOffDate || 'বিজ্ঞপ্তি অনুসারে'}।`
+          "text": `সাধারণ প্রার্থীদের জন্য বয়সসীমা ${job.minAge ?? (job as any).eligibility?.minAge ?? 18} থেকে ${job.maxAge ?? (job as any).eligibility?.maxAge ?? 32} বছর। তবে বীর মুক্তিযোদ্ধা/শহীদ মুক্তিযোদ্ধার সন্তান এবং শারীরিক প্রতিবন্ধী প্রার্থীদের ক্ষেত্রে সরকারি নিয়মানুযায়ী সর্বোচ্চ ৩২ বছর পর্যন্ত আবেদন গ্রহণযোগ্য। বয়স গণনার কাট-অফ তারিখ: ${job.ageCutOffDate || 'বিজ্ঞপ্তি অনুসারে'}।`
         }
       },
       {
