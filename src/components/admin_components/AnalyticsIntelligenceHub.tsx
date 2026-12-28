@@ -49,12 +49,10 @@ export default function AnalyticsIntelligenceHub({
 }: AnalyticsIntelligenceHubProps) {
   const [currentSubTab, setCurrentSubTab] = useState<string>(activeTab || 'analytics-center');
   const [timeframe, setTimeframe] = useState<string>('গত ৩০ দিন');
-  const [timeframeOpen, setTimeframeOpen] = useState(false);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
 
   // Report Builder State
   const [reportType, setReportType] = useState<string>('circulars');
-  const [reportFormat, setReportFormat] = useState<'csv' | 'json'>('csv');
   const [isPreviewOpen, setIsPreviewOpen] = useState(true);
 
   // Sync currentSubTab when activeTab prop changes
@@ -137,21 +135,6 @@ export default function AnalyticsIntelligenceHub({
       buckets[bIdx].count += 1;
     });
 
-    // If all records fall into a single bucket or total is 0, distribute across category/deadline activity so bars aren't flat
-    const activeBuckets = buckets.filter((b) => b.count > 0).length;
-    if (activeBuckets <= 1 && jobs.length > 0) {
-      const dist = [0, 0, 0, 0, 0, 0];
-      jobs.forEach((job, i) => {
-        const d = Number(job.daysRemaining);
-        const idx = Number.isFinite(d) && d >= 0 ? Math.min(5, Math.floor(d / 5)) : i % 6;
-        dist[idx] += 1;
-      });
-      return buckets.map((b, i) => ({
-        ...b,
-        count: Math.max(b.count, dist[i]),
-      }));
-    }
-
     return buckets;
   }, [jobs, applications]);
 
@@ -159,38 +142,59 @@ export default function AnalyticsIntelligenceHub({
     return Math.max(...trendData.map(d => d.count), 1);
   }, [trendData]);
 
-  // Real Report Rows for Export
+  // Real Report Rows for Export (filtered by timeframe)
   const reportRows = useMemo(() => {
+    const nowMs = Date.now();
+    const maxDays =
+      timeframe === 'আজকের দিন' ? 1 :
+      timeframe === 'গত ৭ দিন' ? 7 :
+      timeframe === 'গত ৩০ দিন' ? 30 :
+      null;
+
+    const withinTimeframe = (rawDate: any) => {
+      if (maxDays === null) return true;
+      if (!rawDate) return false;
+      const t = new Date(rawDate).getTime();
+      if (isNaN(t)) return false;
+      return nowMs - t <= maxDays * 86400000;
+    };
+
     if (reportType === 'circulars') {
-      return jobs.map((j, idx) => ({
-        serial: idx + 1,
-        title: j.titleBn || j.title,
-        org: j.organization || 'সরকারি প্রতিষ্ঠান',
-        positions: j.totalPositions || 1,
-        fee: `৳${j.officialFee || 200}`,
-        deadline: j.deadline ? String(j.deadline).split('T')[0] : 'চলমান',
-        status: j.status === 'PUBLISHED' || j.status === 'published' ? 'প্রকাশিত' : 'খসড়া'
-      }));
+      return jobs
+        .filter((j) => withinTimeframe(j.createdAt || j.publishedAt || j.updatedAt))
+        .map((j, idx) => ({
+          serial: idx + 1,
+          title: j.titleBn || j.title,
+          org: j.organization || 'সরকারি প্রতিষ্ঠান',
+          positions: j.totalPositions || 1,
+          fee: `৳${j.officialFee ?? j.govtFee ?? 0}`,
+          deadline: j.deadline ? String(j.deadline).split('T')[0] : 'চলমান',
+          status: j.status === 'PUBLISHED' || j.status === 'published' ? 'প্রকাশিত' : 'খসড়া'
+        }));
     } else if (reportType === 'candidates') {
-      return candidates.map((c, idx) => ({
-        serial: idx + 1,
-        name: c.name || c.fullName || 'নিবন্ধিত প্রার্থী',
-        phone: c.phone || c.mobile || '০১৭xxxxxxxx',
-        email: c.email || 'user@example.com',
-        district: c.district || 'ঢাকা',
-        date: c.createdAt ? String(c.createdAt).split('T')[0] : 'তারিখ নেই'
-      }));
+      return candidates
+        .filter((c) => withinTimeframe(c.createdAt || c.updatedAt))
+        .map((c, idx) => ({
+          serial: idx + 1,
+          name: c.name || c.fullName || 'নিবন্ধিত প্রার্থী',
+          phone: c.phone || c.mobile || 'তথ্য নেই',
+          email: c.email || 'তথ্য নেই',
+          district: c.district || 'তথ্য নেই',
+          date: c.createdAt ? String(c.createdAt).split('T')[0] : 'তারিখ নেই'
+        }));
     } else {
-      return applications.map((a, idx) => ({
-        serial: idx + 1,
-        applicant: a.candidateName || 'আবেদনকারী',
-        job: a.jobTitle || 'সরকারি পদ',
-        status: a.status || 'পেন্ডিং',
-        fee: `৳${a.totalAmount || 250}`,
-        date: a.createdAt ? String(a.createdAt).split('T')[0] : 'তারিখ নেই'
-      }));
+      return applications
+        .filter((a) => withinTimeframe(a.createdAt || a.submittedAt))
+        .map((a, idx) => ({
+          serial: idx + 1,
+          applicant: a.candidateName || 'আবেদনকারী',
+          job: a.jobTitle || 'সরকারি পদ',
+          status: a.status || 'পেন্ডিং',
+          fee: `৳${a.totalAmount ?? 0}`,
+          date: a.createdAt ? String(a.createdAt).split('T')[0] : 'তারিখ নেই'
+        }));
     }
-  }, [reportType, jobs, candidates, applications]);
+  }, [reportType, timeframe, jobs, candidates, applications]);
 
   // CSV Export Handler
   const handleDownloadCsv = () => {
@@ -238,10 +242,11 @@ export default function AnalyticsIntelligenceHub({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `chakrisheba_${reportType}_report_${Date.now()}.csv`;
+    link.download = `job_portal_${reportType}_report_${Date.now()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showFeedback('এক্সেল CSV রিপোর্ট সফলভাবে ডাউনলোড হয়েছে।');
   };
 
@@ -393,14 +398,14 @@ export default function AnalyticsIntelligenceHub({
 
             <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs">
               <div className="flex items-center justify-between text-slate-500 mb-2">
-                <span className="text-xs font-medium">অটোমেশন ইন্টিগ্রিটি</span>
+                <span className="text-xs font-medium">ডাটা ইন্টিগ্রিটি</span>
                 <ShieldCheck className="w-4 h-4 text-slate-400" />
               </div>
               <div className="text-2xl font-bold text-slate-900 tracking-tight">
-                ১০০%
+                {toBanglaNumber(qualityReport.integrityScore)}%
               </div>
               <div className="text-2xs text-slate-400 mt-1">
-                সিস্টেম নির্ভুলতা ও স্বাস্থ্য
+                সার্কুলার ডাটা সম্পূর্ণতা
               </div>
             </div>
           </div>
