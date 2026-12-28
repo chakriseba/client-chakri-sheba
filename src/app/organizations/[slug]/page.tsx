@@ -261,7 +261,7 @@ export default async function OrganizationDetailPage({ params }: PageProps) {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs sm:text-sm font-bold transition-colors"
               >
-                <span>অফিসিয়াল ওয়েবসাইট</span>
+                <span>ওয়েবসাইট</span>
                 <ExternalLink className="w-4 h-4" />
               </a>
             </div>

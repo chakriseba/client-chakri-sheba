@@ -1146,7 +1146,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                       target={resolvedOfficialLink ? '_blank' : undefined}
                       rel={resolvedOfficialLink ? 'noopener noreferrer' : undefined}
                       className="text-xs font-semibold text-slate-600 hover:text-emerald-700 hover:underline inline-flex items-center justify-center gap-1 py-1 transition-colors whitespace-nowrap"
-                      title={resolvedOfficialLink ? 'অফিশিয়াল ওয়েবসাইটে আবেদন করুন' : 'মূল সার্কুলার নোটিশ দেখুন'}
+                      title={resolvedOfficialLink ? 'ওয়েবসাইটে আবেদন করুন' : 'মূল সার্কুলার নোটিশ দেখুন'}
                     >
                       <span>অফিশিয়াল সাইট</span>
                       <ExternalLink className="w-3.5 h-3.5 shrink-0" />
@@ -1319,7 +1319,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
           </p>
         ) : (
           <p className="text-[16px] text-slate-800 leading-relaxed font-normal">
-            <strong className="font-bold text-slate-950">{job.organization}</strong> সম্প্রতি ২০২৬ সালের নতুন নিয়োগ বিজ্ঞপ্তি প্রকাশ করেছে। এই সার্কুলারে <strong className="font-bold text-emerald-900">{gradePhrase}</strong> <strong className="font-bold text-slate-950">{job.title}</strong> পদে মোট <strong className="font-bold text-emerald-800">{toBn(job.totalPosts)} টি শূন্যপদে</strong> জনবল নিয়োগ দেওয়া হবে। আবেদনের জন্য প্রার্থীদের স্বীকৃত বিশ্ববিদ্যালয় বা শিক্ষা বোর্ড থেকে ন্যূনতম <strong className="font-bold text-slate-900">{job.minEducation}</strong> থাকতে হবে। সাধারণ প্রার্থীদের বয়স <strong className="font-bold text-slate-900">{toBn(job.minAge ?? 18)} হতে {toBn(job.maxAge ?? 32)} বছর</strong> হতে হবে এবং বীর মুক্তিযোদ্ধা কোটার ক্ষেত্রে বয়স ৩২ বছর পর্যন্ত প্রযোজ্য। নির্বাচিত প্রার্থীদের {salaryPhrase} ও বাড়িভাড়া, চিকিৎসা ভাতাসহ যাবতীয় সরকারি সুযোগ-সুবিধা প্রদান করা হবে। আগ্রহী নারী ও পুরুষ উভয় প্রার্থী আগামী <strong className="font-bold text-rose-700">{formattedDeadline}</strong> তারিখের মধ্যে অফিশিয়াল ওয়েবসাইট {resolvedOfficialLink ? <strong className="font-bold text-blue-700">{resolvedOfficialLink}</strong> : 'বা নির্ধারিত পোর্টাল'} এর মাধ্যমে অনলাইনে আবেদন সম্পন্ন করতে পারবেন।
+            <strong className="font-bold text-slate-950">{job.organization}</strong> সম্প্রতি ২০২৬ সালের নতুন নিয়োগ বিজ্ঞপ্তি প্রকাশ করেছে। এই সার্কুলারে <strong className="font-bold text-emerald-900">{gradePhrase}</strong> <strong className="font-bold text-slate-950">{job.title}</strong> পদে মোট <strong className="font-bold text-emerald-800">{toBn(job.totalPosts)} টি শূন্যপদে</strong> জনবল নিয়োগ দেওয়া হবে। আবেদনের জন্য প্রার্থীদের স্বীকৃত বিশ্ববিদ্যালয় বা শিক্ষা বোর্ড থেকে ন্যূনতম <strong className="font-bold text-slate-900">{job.minEducation}</strong> থাকতে হবে। সাধারণ প্রার্থীদের বয়স <strong className="font-bold text-slate-900">{toBn(job.minAge ?? 18)} হতে {toBn(job.maxAge ?? 32)} বছর</strong> হতে হবে এবং বীর মুক্তিযোদ্ধা কোটার ক্ষেত্রে বয়স ৩২ বছর পর্যন্ত প্রযোজ্য। নির্বাচিত প্রার্থীদের {salaryPhrase} ও বাড়িভাড়া, চিকিৎসা ভাতাসহ যাবতীয় সরকারি সুযোগ-সুবিধা প্রদান করা হবে। আগ্রহী নারী ও পুরুষ উভয় প্রার্থী আগামী <strong className="font-bold text-rose-700">{formattedDeadline}</strong> তারিখের মধ্যে ওয়েবসাইট {resolvedOfficialLink ? <strong className="font-bold text-blue-700">{resolvedOfficialLink}</strong> : 'বা নির্ধারিত পোর্টাল'} এর মাধ্যমে অনলাইনে আবেদন সম্পন্ন করতে পারবেন।
           </p>
         )}
       </section>
@@ -1437,11 +1437,11 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 transition-colors font-semibold text-xs sm:text-sm"
                     >
-                      <span>অফিশিয়াল ওয়েবসাইটে আবেদন করুন</span>
+                      <span>ওয়েবসাইটে আবেদন করুন</span>
                       <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                     </a>
                   ) : (
-                    <span className="text-slate-600">অফিশিয়াল ওয়েবসাইট / মূল বিজ্ঞপ্তি অনুসারে</span>
+                    <span className="text-slate-600">ওয়েবসাইট / মূল বিজ্ঞপ্তি অনুসারে</span>
                   )}
                 </td>
               </tr>
@@ -2080,7 +2080,7 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                   {isPrivateJob
                     ? `প্রতিষ্ঠানের অফিশিয়াল লিংক বা ইমেইলে নিজে আবেদন করলে কোনো ফি লাগে না (৳০)। তবে আপনি চাইলে চাকরি সেবার মাধ্যমে মাত্র ৳${toBn(privateAssistedFee)} টাকা সার্ভিস চার্জে সিভি ও কভার লেটারসহ আবেদন করাতে পারবেন।`
                     : (job.category === 'bank' || String((job as any).submissionChannel || '').toLowerCase() === 'external')
-                    ? `আবেদন ফি ৳${toBn(job.govtFee ?? 0)} টাকা। প্রতিষ্ঠানের অফিশিয়াল ওয়েবসাইট/পোর্টালের নির্দেশনা অনুযায়ী নির্ধারিত মোবাইল ব্যাংকিং বা অনলাইন পেমেন্ট মাধ্যমে ফি পরিশোধ করতে হবে। চাকরি সেবার মাধ্যমে আবেদন করলে আমাদের টিম ফি পরিশোধ সম্পন্ন করে স্লিপ ড্যাশবোর্ডে প্রদান করে।`
+                    ? `আবেদন ফি ৳${toBn(job.govtFee ?? 0)} টাকা। প্রতিষ্ঠানের ওয়েবসাইট/পোর্টালের নির্দেশনা অনুযায়ী নির্ধারিত মোবাইল ব্যাংকিং বা অনলাইন পেমেন্ট মাধ্যমে ফি পরিশোধ করতে হবে। চাকরি সেবার মাধ্যমে আবেদন করলে আমাদের টিম ফি পরিশোধ সম্পন্ন করে স্লিপ ড্যাশবোর্ডে প্রদান করে।`
                     : `সরকারি পরীক্ষার ফি ৳${toBn(job.govtFee ?? 0)} টাকা। আবেদনপত্র দাখিলের পর প্রাপ্ত নির্দেশনা অনুযায়ী টেলিটক বা নির্ধারিত পেমেন্ট মাধ্যম ব্যবহার করে ৭২ ঘণ্টার মধ্যে ফি পরিশোধ করতে হবে। চাকরি সেবার মাধ্যমে ১-ক্লিকে আবেদন করলে আমাদের টিম সরাসরি ফি প্রদান সম্পন্ন করে স্লিপ ড্যাশবোর্ডে প্রদান করে।`}
                 </span>
               ),
