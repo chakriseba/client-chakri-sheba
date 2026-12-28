@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import { JobCircular, JobPosition } from '@/types';
 import { inferPositionGradeAndSalary, NATIONAL_PAY_SCALE_GRADES } from '@/lib/pay-scale';
-import { fetchAdmin, getAdminHeaders, ensureAdminSession, uploadAdminMedia } from '@/lib/axios';
+import { fetchAdmin, ensureAdminSession, uploadAdminMedia } from '@/lib/axios';
 import FluidTabBar from './layout/FluidTabBar';
 import RichTextEditor from '@/components/common/RichTextEditor';
 import { CustomSelect } from '@/components/ui/Select';
@@ -41,12 +41,41 @@ import { getAllDistrictsList } from '@/constants';
 import { toEnDigits } from '@/lib/utils';
 import DistrictMultiSelect from '@/components/admin_components/DistrictMultiSelect';
 
+const MONTH_NAME_MAP: Record<string, string> = {
+  // Bangla full & short
+  'জানুয়ারি': '01', 'জানুয়ারি': '01', 'জানুয়ারী': '01', 'জানু': '01',
+  'ফেব্রুয়ারি': '02', 'ফেব্রুয়ারি': '02', 'ফেব্রুয়ারী': '02', 'ফেব্রু': '02',
+  'মার্চ': '03',
+  'এপ্রিল': '04',
+  'মে': '05',
+  'জুন': '06',
+  'জুলাই': '07',
+  'আগস্ট': '08', 'আগষ্ট': '08',
+  'সেপ্টেম্বর': '09', 'সেপ্টে': '09',
+  'অক্টোবর': '10', 'অক্টো': '10',
+  'নভেম্বর': '11', 'নভে': '11',
+  'ডিসেম্বর': '12', 'ডিসে': '12',
+  // English full & short
+  january: '01', jan: '01',
+  february: '02', feb: '02',
+  march: '03', mar: '03',
+  april: '04', apr: '04',
+  may: '05',
+  june: '06', jun: '06',
+  july: '07', jul: '07',
+  august: '08', aug: '08',
+  september: '09', sep: '09', sept: '09',
+  october: '10', oct: '10',
+  november: '11', nov: '11',
+  december: '12', dec: '12',
+};
+
 /**
- * Normalizes existing YYYY-MM-DD, ISO, or Bengali/English DD/MM/YYYY strings
- * into YYYY-MM-DD so native <input type="date"> calendar pickers always display them.
+ * Normalizes existing YYYY-MM-DD, ISO, DD/MM/YYYY, or Bangla/English text-month
+ * date strings into YYYY-MM-DD so native <input type="date"> pickers always display them.
  */
 function toDateInputValue(raw?: string | null): string {
-  const s = toEnDigits(String(raw || '')).trim();
+  const s = toEnDigits(String(raw || '')).replace(/[,،]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!s) return '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   const isoMatch = s.match(/^(\d{4}-\d{2}-\d{2})[T\s]/);
@@ -55,6 +84,29 @@ function toDateInputValue(raw?: string | null): string {
   if (dmyMatch) {
     const [, dd, mm, yyyy] = dmyMatch;
     return `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+  }
+  const ymdSlashMatch = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+  if (ymdSlashMatch) {
+    const [, yyyy, mm, dd] = ymdSlashMatch;
+    return `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+  }
+  // e.g. "30 এপ্রিল 2026" or "30 April 2026"
+  const textDmy = s.match(/^(\d{1,2})\s+([^\d\s]+)\s+(\d{4})/);
+  if (textDmy) {
+    const [, dd, monthRaw, yyyy] = textDmy;
+    const mm = MONTH_NAME_MAP[monthRaw.toLowerCase()] || MONTH_NAME_MAP[monthRaw];
+    if (mm) return `${yyyy}-${mm}-${dd.padStart(2, '0')}`;
+  }
+  // e.g. "April 30 2026"
+  const textMdy = s.match(/^([^\d\s]+)\s+(\d{1,2})\s+(\d{4})/);
+  if (textMdy) {
+    const [, monthRaw, dd, yyyy] = textMdy;
+    const mm = MONTH_NAME_MAP[monthRaw.toLowerCase()] || MONTH_NAME_MAP[monthRaw];
+    if (mm) return `${yyyy}-${mm}-${dd.padStart(2, '0')}`;
+  }
+  const fallback = new Date(s);
+  if (!Number.isNaN(fallback.getTime())) {
+    return new Date(fallback.getTime() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
   }
   return '';
 }
@@ -327,7 +379,7 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
       setApplicationStartDate(toDateInputValue(job.applicationStartDate) || job.applicationStartDate || '');
       setApplicationStartTime(job.applicationStartTime || '');
       setFeePaymentDeadline(job.feePaymentDeadline || '');
-      setExamDate(toDateInputValue((job as any).examDate) || '');
+      setExamDate(toDateInputValue((job as any).examDate) || String((job as any).examDate || ''));
       setExamDateNote(String((job as any).examDateNote || ''));
       const resolvedGovtFee =
         job.govtFee ??
@@ -533,9 +585,8 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
           throw new Error(data.message || data.error || 'PDF পার্স করতে ব্যর্থ হয়েছে');
         }
       } else {
-        const res = await fetch('/api/admin/gemini/parse-circular', {
+        const res = await fetchAdmin('/api/admin/gemini/parse-circular', {
           method: 'POST',
-          headers: getAdminHeaders(),
           body: JSON.stringify({
             sourceUrl: aiInputMode === 'url' ? aiInputUrl.trim() : undefined,
             rawText: aiInputMode === 'text' ? aiInputText.trim() : undefined,
@@ -752,10 +803,8 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
       const url = !isNew && job?.id ? `/api/admin/jobs/${job.id}` : '/api/admin/jobs';
       const method = !isNew && job?.id ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await fetchAdmin(url, {
         method,
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify(payload),
       });
 
@@ -1011,7 +1060,7 @@ export default function JobEditorWorkspace({ job, isNew = false }: JobEditorWork
                             setOrganization(e.target.value);
                             setOrganizationSlug('');
                           }}
-                          placeholder="যেমন: জাতীয় নিরাপত্তা গোয়েন্দা (NSI) বা moshiur.org"
+                          placeholder="যেমন: জাতীয় নিরাপত্তা গোয়েন্দা (NSI) বা বাংলাদেশ ব্যাংক"
                           className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600 font-semibold"
                         />
                       )}
