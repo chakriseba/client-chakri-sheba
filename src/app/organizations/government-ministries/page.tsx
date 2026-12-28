@@ -5,6 +5,15 @@ import JobListingView from '@/components/jobs_components/JobListingView';
 export const metadata: Metadata = {
   title: 'সকল মন্ত্রণালয় নিয়োগ সার্কুলার ২০২৬ (Ministry Jobs in BD) | চাকরি সেবা',
   description: 'অর্থ মন্ত্রণালয়, গৃহায়ন ও গণপূর্ত, স্বরাষ্ট্র, জনপ্রশাসনসহ বিভিন্ন মন্ত্রণালয়ের চাকরি।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/organizations/government-ministries' },
+  openGraph: {
+    title: 'সকল মন্ত্রণালয় নিয়োগ সার্কুলার ২০২৬ (Ministry Jobs in BD) | চাকরি সেবা',
+    description: 'অর্থ মন্ত্রণালয়, গৃহায়ন ও গণপূর্ত, স্বরাষ্ট্র, জনপ্রশাসনসহ বিভিন্ন মন্ত্রণালয়ের চাকরি।',
+    url: 'https://job-portal.moshiur.pro/organizations/government-ministries',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default function Page() {
