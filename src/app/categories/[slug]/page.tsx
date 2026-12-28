@@ -73,25 +73,52 @@ const ICON_MAP: Record<string, any> = {
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const params = await props.params;
   const slug = (params?.slug || '').toLowerCase().trim();
-  const allCategories = await serverApi.getCategories();
+  const [allCategories, settings] = await Promise.all([
+    serverApi.getCategories(),
+    serverApi.getPlatformSettings(),
+  ]);
   const category = slug ? allCategories.find((c) => c.slug?.toLowerCase() === slug) || null : null;
   if (!category) {
     return { title: 'ক্যাটাগরি পাওয়া যায়নি | চাকরি সেবা' };
   }
 
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://job-portal.moshiur.pro').replace(/\/+$/, '');
+  const categorySeoMap = (settings as any)?.operational?.categorySeo || (settings as any)?.seo?.categorySeo || {};
+  const override = categorySeoMap[category.slug] || categorySeoMap[slug] || {};
+
+  const title = override.title || override.seoTitle || category.seo_title || `${category.name_bn} নিয়োগ বিজ্ঞপ্তি ২০২৬ | চাকরি সেবা`;
+  const description = override.description || override.seoDescription || category.seo_description || category.description_bn;
+  const rawOgImage = override.ogImage || `${siteUrl}/og-image.png`;
+  const ogImage = String(rawOgImage).startsWith('/') ? `${siteUrl}${rawOgImage}` : String(rawOgImage);
+  const canonicalUrl = `${siteUrl}/categories/${category.slug}`;
+
   return {
-    title: category.seo_title || `${category.name_bn} নিয়োগ বিজ্ঞপ্তি ২০২৬ | চাকরি সেবা`,
-    description: category.seo_description || category.description_bn,
+    title,
+    description,
     alternates: {
-      canonical: `https://job-portal.moshiur.pro/categories/${category.slug}`
+      canonical: canonicalUrl
     },
     openGraph: {
-      title: category.seo_title || `${category.name_bn} নিয়োগ বিজ্ঞপ্তি ২০২৬`,
-      description: category.seo_description || category.description_bn,
-      url: `https://job-portal.moshiur.pro/categories/${category.slug}`,
+      title,
+      description,
+      url: canonicalUrl,
       siteName: 'চাকরি সেবা (Chakri Sheba)',
       locale: 'bn_BD',
-      type: 'website'
+      type: 'website',
+      images: [
+        {
+          url: ogImage,
+          width: 1200,
+          height: 630,
+          alt: title
+        }
+      ]
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [ogImage]
     }
   };
 }
