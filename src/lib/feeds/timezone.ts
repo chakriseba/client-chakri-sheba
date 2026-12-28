@@ -84,6 +84,40 @@ export class BangladeshDateHelper {
   }
 
   /**
+   * Validate real calendar date bounds (rejects e.g. 2026-13-45 or 2026-02-30)
+   */
+  private static isValidCalendarDate(year: number, month: number, day: number): boolean {
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+    if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+    const dt = new Date(Date.UTC(year, month - 1, day));
+    return (
+      dt.getUTCFullYear() === year &&
+      dt.getUTCMonth() === month - 1 &&
+      dt.getUTCDate() === day
+    );
+  }
+
+  /**
+   * Strict month-word matcher avoiding 1-2 char false positives (e.g. 'ম', 'এ', 'ar', 'ma')
+   */
+  private static matchMonthWord(rawWord: string): string | null {
+    const clean = rawWord
+      .toLowerCase()
+      .replace(/[.,;:!?()[\]{}"'`’—–-]+/g, '')
+      .trim();
+    if (!clean) return null;
+    if (BN_MONTHS_MAP[clean]) return BN_MONTHS_MAP[clean];
+    if (clean.length >= 3) {
+      for (const [key, val] of Object.entries(BN_MONTHS_MAP)) {
+        if (key.length >= 3 && (key.startsWith(clean) || clean.startsWith(key))) {
+          return val;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
    * Parse any raw date (Bengali slash, text month, ISO, etc.) into standard 'YYYY-MM-DD'
    */
   public static parseToIsoDate(rawDate?: string | null): string | null {
@@ -92,8 +126,12 @@ export class BangladeshDateHelper {
     if (!trimmed) return null;
 
     // 1. Check if already standard YYYY-MM-DD
-    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-      return trimmed;
+    const exactIso = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (exactIso) {
+      const y = Number(exactIso[1]);
+      const m = Number(exactIso[2]);
+      const d = Number(exactIso[3]);
+      return this.isValidCalendarDate(y, m, d) ? trimmed : null;
     }
 
     // 2. Check if ISO string with timestamp (e.g., 2026-10-29T18:20:46.464Z)
@@ -113,40 +151,43 @@ export class BangladeshDateHelper {
 
     // 3. Convert all Bengali digits to English
     const enStr = this.toEnDigits(trimmed);
+    const currentDhakaYear = String(this.getBangladeshTodayDate().year);
 
     // 3b. Check embedded YYYY-MM-DD anywhere in text
     const embeddedIso = enStr.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
     if (embeddedIso) {
-      return `${embeddedIso[1]}-${embeddedIso[2]}-${embeddedIso[3]}`;
+      const y = Number(embeddedIso[1]);
+      const m = Number(embeddedIso[2]);
+      const d = Number(embeddedIso[3]);
+      if (this.isValidCalendarDate(y, m, d)) {
+        return `${embeddedIso[1]}-${embeddedIso[2]}-${embeddedIso[3]}`;
+      }
     }
 
     // 4. Check slash/dash-separated date (e.g. 30/10/2026 or 01/07/2025 or embedded in sentence)
     const slashMatch = enStr.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/);
     if (slashMatch) {
-      const d = slashMatch[1].padStart(2, '0');
-      const m = slashMatch[2].padStart(2, '0');
-      const y = slashMatch[3];
-      return `${y}-${m}-${d}`;
+      const dayNum = Number(slashMatch[1]);
+      const monthNum = Number(slashMatch[2]);
+      const yearNum = Number(slashMatch[3]);
+      if (this.isValidCalendarDate(yearNum, monthNum, dayNum)) {
+        return `${String(yearNum)}-${String(monthNum).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+      }
+      return null;
     }
 
     // 5. Check text month in Bengali or English (e.g. "২৮ অক্টোবর ২০২৬", "শেষ তারিখ: ২৫ নভেম্বর ২০২৬", "25 November 2026")
     const textMonthRegex = /(\d{1,2})\s+([^\s\d\:\,\.\/]+)(?:\s+(\d{4}))?/i;
     const match = enStr.match(textMonthRegex);
     if (match) {
-      const day = match[1].padStart(2, '0');
-      const monthWord = match[2].toLowerCase();
-      const year = match[3] || '2026';
+      const dayNum = Number(match[1]);
+      const monthWord = match[2];
+      const yearStr = match[3] || currentDhakaYear;
+      const yearNum = Number(yearStr);
+      const monthNumStr = this.matchMonthWord(monthWord);
 
-      let monthNum = '00';
-      for (const [key, val] of Object.entries(BN_MONTHS_MAP)) {
-        if (monthWord.includes(key) || key.includes(monthWord)) {
-          monthNum = val;
-          break;
-        }
-      }
-
-      if (monthNum !== '00') {
-        return `${year}-${monthNum}-${day}`;
+      if (monthNumStr && this.isValidCalendarDate(yearNum, Number(monthNumStr), dayNum)) {
+        return `${String(yearNum)}-${monthNumStr}-${String(dayNum).padStart(2, '0')}`;
       }
     }
 
@@ -154,20 +195,16 @@ export class BangladeshDateHelper {
     const words = enStr.split(/[\s,:]+/).filter(Boolean);
     for (let i = 0; i < words.length - 1; i++) {
       const dayCandidate = words[i].replace(/[^0-9]/g, '');
-      const monthCandidate = words[i + 1].toLowerCase();
-      const yearCandidate = (words[i + 2] ? words[i + 2].replace(/[^0-9]/g, '') : '') || '2026';
+      const monthCandidate = words[i + 1];
+      const yearRaw = words[i + 2] ? words[i + 2].replace(/[^0-9]/g, '') : '';
+      const yearStr = yearRaw.length === 4 ? yearRaw : currentDhakaYear;
 
-      if (dayCandidate && dayCandidate.length <= 2 && Number(dayCandidate) >= 1 && Number(dayCandidate) <= 31) {
-        let m = '00';
-        for (const [key, val] of Object.entries(BN_MONTHS_MAP)) {
-          if (monthCandidate.includes(key) || key.includes(monthCandidate)) {
-            m = val;
-            break;
-          }
-        }
-        if (m !== '00') {
-          const y = yearCandidate.length === 4 ? yearCandidate : '2026';
-          return `${y}-${m}-${dayCandidate.padStart(2, '0')}`;
+      if (dayCandidate && dayCandidate.length <= 2) {
+        const dayNum = Number(dayCandidate);
+        const monthNumStr = this.matchMonthWord(monthCandidate);
+        const yearNum = Number(yearStr);
+        if (monthNumStr && this.isValidCalendarDate(yearNum, Number(monthNumStr), dayNum)) {
+          return `${String(yearNum)}-${monthNumStr}-${String(dayNum).padStart(2, '0')}`;
         }
       }
     }
