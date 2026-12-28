@@ -174,7 +174,7 @@ export default function TransactionsPage() {
 
       return true;
     });
-  }, [txs, typeFilter, statusFilter, searchQuery]);
+  }, [txs, typeFilter, statusFilter, searchQuery, appRollMap]);
 
   const handlePrintReceipt = () => {
     if (typeof window !== 'undefined') {
@@ -365,7 +365,7 @@ export default function TransactionsPage() {
                       </>
                     )}
                     <span>•</span>
-                    <span>মাধ্যম: <strong>{tx.method || 'Wallet'}</strong></span>
+                    <span>মাধ্যম: <strong>{tx.method === 'Wallet' ? 'ওয়ালেট' : (tx.method || 'ওয়ালেট')}</strong></span>
                     <span>•</span>
                     <span className="text-slate-400">{formatDateBn(tx.date)}</span>
                   </div>
@@ -414,11 +414,11 @@ export default function TransactionsPage() {
 
       {/* INTERACTIVE DIGITAL RECEIPT / MONEY VOUCHER MODAL */}
       {selectedReceipt && (
-        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 animate-scaleUp space-y-6">
+        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn print:static print:bg-white print:p-0 print:block">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 animate-scaleUp space-y-6 print:shadow-none print:border-0 print:max-w-full print:p-4">
             
             {/* Modal Top Controls */}
-            <div className="flex items-center justify-between border-b pb-3">
+            <div className="no-print flex items-center justify-between border-b pb-3">
               <div className="flex items-center gap-2">
                 <Receipt className="w-5 h-5 text-slate-800" />
                 <span className="font-bold text-xs text-slate-600">চাকরি সেবা • ডিজিটাল মানি রসিদ</span>
@@ -468,7 +468,7 @@ export default function TransactionsPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">পেমেন্ট মেথড:</span>
-                  <strong className="text-slate-900">{selectedReceipt.method || 'Wallet'}</strong>
+                  <strong className="text-slate-900">{selectedReceipt.method === 'Wallet' ? 'ওয়ালেট' : (selectedReceipt.method || 'ওয়ালেট')}</strong>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">ট্রানজ্যাকশন আইডি (TrxID):</span>
@@ -511,7 +511,7 @@ export default function TransactionsPage() {
             </div>
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="no-print flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={handlePrintReceipt}
