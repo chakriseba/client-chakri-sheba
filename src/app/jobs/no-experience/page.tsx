@@ -8,6 +8,15 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: 'অভিজ্ঞতা ছাড়া সরকারি চাকরি ২০২৬ (No Experience Jobs) | চাকরি সেবা',
   description: 'যেসব চাকরির বিজ্ঞপ্তিতে কোনো পূর্ব অভিজ্ঞতার শর্ত নেই—সরাসরি পরীক্ষায় অংশ নেওয়ার সুযোগ।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/jobs/no-experience' },
+  openGraph: {
+    title: 'অভিজ্ঞতা ছাড়া সরকারি চাকরি ২০২৬ (No Experience Jobs) | চাকরি সেবা',
+    description: 'যেসব চাকরির বিজ্ঞপ্তিতে কোনো পূর্ব অভিজ্ঞতার শর্ত নেই—সরাসরি পরীক্ষায় অংশ নেওয়ার সুযোগ।',
+    url: 'https://job-portal.moshiur.pro/jobs/no-experience',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default async function Page() {
