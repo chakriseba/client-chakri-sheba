@@ -94,8 +94,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
       .then((data) => {
         if (data?.success && data.job) setJob(data.job);
       })
-      .catch(() => {})
-      .finally(() => setIsProfileLoaded(true));
+      .catch(() => {});
   }, [jobId]);
 
   const positions: JobPosition[] = useMemo(() => {
@@ -108,7 +107,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
             posts: job?.totalPosts || 1,
             salary: job?.salary || '',
             minEducation: job?.minEducation || '',
-            govtFee: job?.govtFee ?? 200,
+            govtFee: job?.govtFee ?? 0,
           },
         ];
   }, [job]);
@@ -174,7 +173,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
     (job && CentralDeadlineEngine.evaluateDeadline(job).isClosed) ||
       job?.status === 'EXPIRED' ||
       job?.status === 'CLOSED' ||
-      (job?.deadline && (job.deadline.includes('সমাপ্ত') || job.deadline.includes('শেষ'))),
+      (job?.deadline && /(সমাপ্ত|সময়\s*শেষ|সময়\s*শেষ|মেয়াদ\s*শেষ|মেয়াদ\s*শেষ|বন্ধ\s*হয়ে|বন্ধ\s*হয়ে|expired|closed)/i.test(job.deadline)),
   );
 
   // Discount & Coupon State
@@ -257,21 +256,21 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
           setExistingAppsForJob(d.applications.filter((a: any) => a.jobId === jobId));
         }
       })
-      .catch(() => {})
-      .finally(() => setIsProfileLoaded(true));
+      .catch(() => {});
   }, [jobId]);
 
   const blockingApplication = useMemo(() => {
     const matchedIdx = positions.findIndex(
       (p) => p.title === selectedPosition.title && (p.grade || '') === (selectedPosition.grade || ''),
     );
+    const normSelectedTitle = (selectedPosition.title || '').trim().toLowerCase();
     return existingAppsForJob.find((app: any) => {
       const st = String(app?.status || '').toUpperCase();
       // Allow re-apply only when status is REJECTED (or CANCELLED)
       if (st === 'REJECTED' || st === 'CANCELLED') return false;
       const samePosIdx = typeof app.positionIndex === 'number' && matchedIdx >= 0 && app.positionIndex === matchedIdx;
-      const samePosName =
-        (app.postName || app.positionName || '').toLowerCase().includes(selectedPosition.title.toLowerCase());
+      const appPostName = String(app.postName || app.positionName || '').trim().toLowerCase();
+      const samePosName = Boolean(appPostName && normSelectedTitle && appPostName === normSelectedTitle);
       return samePosIdx || samePosName || positions.length <= 1;
     }) || null;
   }, [existingAppsForJob, positions, selectedPosition]);
@@ -281,8 +280,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
       job?.category === 'private' ||
       job?.category === 'cat-private' ||
       job?.category === 'ngo' ||
-      job?.category === 'it' ||
-      searchParams.get('mode') === 'assisted',
+      job?.category === 'it',
   );
   const externalApplyUrl = (job as any)?.externalApplyUrl || job?.sourceUrl || '';
 
@@ -296,18 +294,26 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
     return fallback;
   };
 
-  const baseGovtFee = isPrivateJob ? 0 : toSafeFee(selectedPosition.govtFee ?? job?.govtFee, 200);
+  const baseGovtFee = isPrivateJob ? 0 : toSafeFee(selectedPosition.govtFee ?? job?.govtFee, 0);
   const rawServiceFee = toSafeFee(job?.serviceFee, 50);
   const baseServiceFee = isPrivateJob
     ? Math.max(30, Math.min(50, rawServiceFee > 0 ? rawServiceFee : 50))
     : rawServiceFee;
-  const effectiveCouponDiscount = appliedSnapshot ? toSafeFee((appliedSnapshot as any).couponDiscount, 0) : 0;
-  const effectiveRaffleDiscount = appliedSnapshot ? toSafeFee((appliedSnapshot as any).raffleBonusDiscount, 0) : 0;
+  const effectiveCouponDiscount = appliedSnapshot
+    ? toSafeFee((appliedSnapshot as any).discountAmount ?? (appliedSnapshot as any).couponDiscount, 0)
+    : 0;
+  const effectiveRaffleDiscount = appliedSnapshot
+    ? toSafeFee((appliedSnapshot as any).raffleRewardAmount ?? (appliedSnapshot as any).raffleBonusDiscount, 0)
+    : 0;
   const snapshotTotal = appliedSnapshot
     ? toSafeFee(
-        (appliedSnapshot as any).totalPayable ??
+        (appliedSnapshot as any).payableTotal ??
+          (appliedSnapshot as any).totalPayable ??
           (appliedSnapshot as any).totalAmount ??
-          (appliedSnapshot as any).finalAmount,
+          (appliedSnapshot as any).finalAmount ??
+          ((appliedSnapshot as any).finalServiceFee !== undefined
+            ? baseGovtFee + toSafeFee((appliedSnapshot as any).finalServiceFee, baseServiceFee)
+            : undefined),
         NaN,
       )
     : NaN;
@@ -342,8 +348,12 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
         setAppliedSnapshot(data.snapshot);
         if (couponToApply) {
           setAppliedCouponCode(couponToApply.trim().toUpperCase());
+          const discountVal = toSafeFee(
+            data.snapshot.discountAmount ?? data.snapshot.couponDiscount,
+            0,
+          );
           setCouponSuccess(
-            `কুপন "${couponToApply.toUpperCase()}" যুক্ত হয়েছে (৳${toBanglaNumber(data.snapshot.couponDiscount)} ছাড়)।`,
+            `কুপন "${couponToApply.toUpperCase()}" যুক্ত হয়েছে (৳${toBanglaNumber(discountVal)} ছাড়)।`,
           );
         }
       } else {
@@ -373,8 +383,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
           }
         }
       })
-      .catch(() => {})
-      .finally(() => setIsProfileLoaded(true));
+      .catch(() => {});
   }, [job?.govtFee, job?.serviceFee]);
 
   const positionEligibilities = useMemo(() => {
@@ -425,7 +434,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
   const handleSelectPosition = (pos: JobPosition, isEligible: boolean = true) => {
     if (!isEligible) return;
     setSelectedPosition(pos);
-    const newGovtFee = isPrivateJob ? 0 : toSafeFee(pos.govtFee ?? job?.govtFee, 200);
+    const newGovtFee = isPrivateJob ? 0 : toSafeFee(pos.govtFee ?? job?.govtFee, 0);
     validateDiscounts(appliedCouponCode, undefined, newGovtFee);
   };
 
@@ -599,6 +608,18 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
     setResizerSuccessMsg(null);
 
     try {
+      const me = await fetchWithAuth('/api/auth/me', {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' },
+      });
+      const meData = await me.json().catch(() => ({}));
+      if (!me.ok || !meData.isLoggedIn) {
+        const msg = 'সেশন শেষ হয়ে গেছে। ছবি সংরক্ষণ করতে অনুগ্রহ করে পুনরায় লগইন করুন।';
+        setResizerErrorMsg(msg);
+        showAlert(msg);
+        return;
+      }
+
       const blob = resizedImage.startsWith('data:')
         ? dataUrlToBlob(resizedImage)
         : await (await fetch(resizedImage)).blob();
@@ -707,6 +728,15 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
     if (!file) return;
     setIsUploadingCv(true);
     try {
+      const me = await fetchWithAuth('/api/auth/me', {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' },
+      });
+      const meData = await me.json().catch(() => ({}));
+      if (!me.ok || !meData.isLoggedIn) {
+        showAlert('সিভি আপলোড করতে অনুগ্রহ করে পুনরায় লগইন করুন।');
+        return;
+      }
       const formData = new FormData();
       formData.append('file', file);
       formData.append('docType', 'cv');
@@ -731,6 +761,15 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
     if (!file) return;
     setIsUploadingScreenshot(true);
     try {
+      const me = await fetchWithAuth('/api/auth/me', {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' },
+      });
+      const meData = await me.json().catch(() => ({}));
+      if (!me.ok || !meData.isLoggedIn) {
+        showAlert('স্ক্রিনশট আপলোড করতে অনুগ্রহ করে পুনরায় লগইন করুন।');
+        return;
+      }
       const formData = new FormData();
       formData.append('file', file);
       formData.append('docType', 'payment_proof');
