@@ -5,6 +5,15 @@ import JobListingView from '@/components/jobs_components/JobListingView';
 export const metadata: Metadata = {
   title: 'সকল সরকারি অধিদপ্তর নিয়োগ সার্কুলার ২০২৬ (Directorate Jobs) | চাকরি সেবা',
   description: 'প্রাথমিক শিক্ষা অধিদপ্তর, স্বাস্থ্য অধিদপ্তর, মাদকদ্রব্য নিয়ন্ত্রণ, সমাজসেবা ও খাদ্য অধিদপ্তর নিয়োগ।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/organizations/government-directorates' },
+  openGraph: {
+    title: 'সকল সরকারি অধিদপ্তর নিয়োগ সার্কুলার ২০২৬ (Directorate Jobs) | চাকরি সেবা',
+    description: 'প্রাথমিক শিক্ষা অধিদপ্তর, স্বাস্থ্য অধিদপ্তর, মাদকদ্রব্য নিয়ন্ত্রণ, সমাজসেবা ও খাদ্য অধিদপ্তর নিয়োগ।',
+    url: 'https://job-portal.moshiur.pro/organizations/government-directorates',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default function Page() {
