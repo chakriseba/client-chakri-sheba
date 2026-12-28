@@ -2,6 +2,8 @@
 
 import React, { useRef, useState, useLayoutEffect, useEffect, useCallback } from 'react';
 
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
 interface SubTabItem {
   id: string;
   label: string;
@@ -54,7 +56,7 @@ export default function SubHubNavBar({
     }
   }, [activeTab]);
 
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const isNewHub = prevHubKeyRef.current !== currentHubKey;
     if (isNewHub) {
       prevHubKeyRef.current = currentHubKey;
@@ -69,7 +71,15 @@ export default function SubHubNavBar({
 
   useEffect(() => {
     window.addEventListener('resize', updateIndicator);
-    return () => window.removeEventListener('resize', updateIndicator);
+    const observer =
+      typeof ResizeObserver !== 'undefined' && containerRef.current
+        ? new ResizeObserver(() => updateIndicator())
+        : null;
+    if (observer && containerRef.current) observer.observe(containerRef.current);
+    return () => {
+      window.removeEventListener('resize', updateIndicator);
+      observer?.disconnect();
+    };
   }, [updateIndicator]);
 
   if (!subTabs || subTabs.length <= 1) return null;
