@@ -8,6 +8,15 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: 'স্নাতক / ডিগ্রি পাসে সরকারি ও ব্যাংক চাকরি ২০২৬ (Graduate Jobs) | চাকরি সেবা',
   description: 'যেকোনো বিষয়ে স্নাতক (পাস/অনার্স) যোগ্যতায় ৯ম ও ১০ম গ্রেডের প্রথম শ্রেণির চাকরির সার্কুলার।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/jobs/bachelor-degree' },
+  openGraph: {
+    title: 'স্নাতক / ডিগ্রি পাসে সরকারি ও ব্যাংক চাকরি ২০২৬ (Graduate Jobs) | চাকরি সেবা',
+    description: 'যেকোনো বিষয়ে স্নাতক (পাস/অনার্স) যোগ্যতায় ৯ম ও ১০ম গ্রেডের প্রথম শ্রেণির চাকরির সার্কুলার।',
+    url: 'https://job-portal.moshiur.pro/jobs/bachelor-degree',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default async function Page() {
