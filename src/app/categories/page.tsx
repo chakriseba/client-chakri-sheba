@@ -9,15 +9,24 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'সকল চাকরির ক্যাটাগরি ও নিয়োগ সেক্টরসমূহ ২০২৬ | চাকরি সেবা',
-  description: 'সরকারি, ব্যাংক, শিক্ষকতা, এনজিও, আইটি, ইঞ্জিনিয়ারিং, ডিফেন্স ও প্রাইভেট সকল চাকরির সম্পূর্ণ ক্যাটাগরি ডিরেক্টরি। ২০টি মূল ক্যাটাগরি ও ৭টি সাব-ক্যাটাগরি।',
+  description: 'সরকারি, ব্যাংক, শিক্ষকতা, এনজিও, আইটি, ইঞ্জিনিয়ারিং, ডিফেন্স ও প্রাইভেট সকল চাকরির সম্পূর্ণ ক্যাটাগরি ডিরেক্টরি। সকল মূল ও বিশেষায়িত সাব-ক্যাটাগরি একসাথে দেখুন।',
   alternates: {
     canonical: 'https://job-portal.moshiur.pro/categories'
   },
   openGraph: {
     title: 'সকল চাকরির ক্যাটাগরি ও নিয়োগ সেক্টরসমূহ ২০২৬ | চাকরি সেবা',
-    description: '২০টি মূল ক্যাটাগরি ও ৭টি বিশেষায়িত সাব-ক্যাটাগরির সচিত্র ডিরেক্টরি।',
+    description: 'বাংলাদেশের সকল চাকরির ক্যাটাগরি ও বিশেষায়িত সাব-ক্যাটাগরির সচিত্র ডিরেক্টরি।',
     url: 'https://job-portal.moshiur.pro/categories',
-    type: 'website'
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+    images: [{ url: 'https://job-portal.moshiur.pro/og-image.png', width: 1200, height: 630, alt: 'সকল চাকরির ক্যাটাগরি' }]
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'সকল চাকরির ক্যাটাগরি ও নিয়োগ সেক্টরসমূহ ২০২৬ | চাকরি সেবা',
+    description: 'বাংলাদেশের সকল চাকরির ক্যাটাগরি ও বিশেষায়িত সাব-ক্যাটাগরির সচিত্র ডিরেক্টরি।',
+    images: ['https://job-portal.moshiur.pro/og-image.png']
   }
 };
 
@@ -100,7 +109,7 @@ export default async function CategoriesDirectoryPage() {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
     name: 'সকল চাকরির ক্যাটাগরি ও নিয়োগ সেক্টরসমূহ ২০২৬ | চাকরি সেবা',
-    description: '২০টি মূল ক্যাটাগরি ও ৭টি বিশেষায়িত সাব-ক্যাটাগরির সচিত্র ডিরেক্টরি।',
+    description: `${rootCategories.length}টি মূল ক্যাটাগরি ও ${subCategories.length}টি বিশেষায়িত সাব-ক্যাটাগরির সচিত্র ডিরেক্টরি।`,
     url: 'https://job-portal.moshiur.pro/categories',
     isPartOf: {
       '@type': 'WebSite',
