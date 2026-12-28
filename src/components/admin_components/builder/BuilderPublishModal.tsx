@@ -30,11 +30,11 @@ export function validatePageForPublish(page: PageRecord): BuilderPublishValidati
     issues.push({ type: 'error', message: 'পৃষ্ঠার শিরোনাম (Title) খালি রাখা যাবে না।' });
   }
 
-  // 2. Slug validation
+  // 2. Slug validation (backend stores slug without leading '/')
   if (!page.slug || !page.slug.trim()) {
     issues.push({ type: 'error', message: 'পৃষ্ঠার URL পাথ (Slug) প্রদান করা হয়নি।' });
-  } else if (!page.slug.startsWith('/')) {
-    issues.push({ type: 'warning', message: 'URL পাথের শুরুতে স্ল্যাশ (/) থাকা উচিত।' });
+  } else if (/\s/.test(page.slug.trim())) {
+    issues.push({ type: 'warning', message: 'URL পাথে স্পেস রাখা উচিত নয়।' });
   }
 
   // 3. Sections validation
@@ -139,9 +139,13 @@ export default function BuilderPublishModal({
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-2xs text-slate-600 space-y-1">
             <span className="font-bold text-slate-800 block">পাবলিশিং তথ্যাদি:</span>
             <p>• ভার্সন: <strong>v{page.version || 1}</strong></p>
-            <p>• মোট সেকশন সংখ্যা: <strong>{page.sections.length}টি</strong></p>
-            <p>• দৃশ্যমান সেকশন: <strong>{page.sections.filter(s => s.isVisible !== false).length}টি</strong></p>
-            <p>• লাইভ URL: <span className="font-mono text-emerald-700">https://job-portal.moshiur.pro{page.slug}</span></p>
+            <p>• মোট সেকশন সংখ্যা: <strong>{(page.sections || []).length}টি</strong></p>
+            <p>• দৃশ্যমান সেকশন: <strong>{(page.sections || []).filter(s => s.isVisible !== false).length}টি</strong></p>
+            <p>• লাইভ URL: <span className="font-mono text-emerald-700">{`${(process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/$/, '')}${(() => {
+              const raw = (page.slug || '').trim();
+              if (!raw || raw === 'home' || raw === '/home') return '/';
+              return raw.startsWith('/') ? raw : `/${raw}`;
+            })()}`}</span></p>
           </div>
         </div>
 
