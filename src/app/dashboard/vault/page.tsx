@@ -2,7 +2,6 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { showAlert, showConfirm } from '@/lib/sweetalert';
-import { getAuthHeaders } from '@/lib/utils';
 import { 
   FileBox, 
   Upload, 
@@ -116,6 +115,11 @@ export default function DocumentVaultPage() {
 
     setIsUploadingCustomDoc(true);
     try {
+      const sessionRes = await fetchWithAuth('/api/auth/me', { method: 'GET', cache: 'no-store' });
+      if (!sessionRes.ok) {
+        showAlert('আপনার সেশন শেষ হয়ে গেছে। অনুগ্রহ করে পুনরায় লগইন করুন।');
+        return;
+      }
       const formData = new FormData();
       formData.append('docType', 'custom');
       formData.append('docTitle', customDocTitle.trim());
@@ -124,7 +128,6 @@ export default function DocumentVaultPage() {
 
       const res = await fetchWithAuth('/api/candidate/upload-document', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: formData
       });
       const data = await parseJsonSafe(res);
@@ -156,7 +159,6 @@ export default function DocumentVaultPage() {
     try {
       const response = await fetchWithAuth('/api/documents/' + encodeURIComponent(id), {
         method: 'DELETE',
-        headers: getAuthHeaders()
       });
       const data = await parseJsonSafe(response);
       if (!response.ok || data.success === false) {
@@ -181,6 +183,11 @@ export default function DocumentVaultPage() {
 
     setUploadingDocType(docType);
     try {
+      const sessionRes = await fetchWithAuth('/api/auth/me', { method: 'GET', cache: 'no-store' });
+      if (!sessionRes.ok) {
+        showAlert('আপনার সেশন শেষ হয়ে গেছে। অনুগ্রহ করে পুনরায় লগইন করুন।');
+        return;
+      }
       const formData = new FormData();
       formData.append('docType', docType);
       formData.append('docTitle', docTitle);
@@ -190,7 +197,6 @@ export default function DocumentVaultPage() {
 
       const res = await fetchWithAuth('/api/candidate/upload-document', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: formData
       });
       const data = await parseJsonSafe(res);
@@ -238,7 +244,6 @@ export default function DocumentVaultPage() {
             method: 'PUT',
             headers: {
               'Content-Type': 'application/json',
-              ...getAuthHeaders()
             },
             body: JSON.stringify(docType === 'photo' ? { [key]: '', avatarUrl: '' } : { [key]: '' })
           });
@@ -369,6 +374,11 @@ export default function DocumentVaultPage() {
     if (!resizedDataUrl || uploadingDocType) return;
     setUploadingDocType(activeResizerTab);
     try {
+      const sessionRes = await fetchWithAuth('/api/auth/me', { method: 'GET', cache: 'no-store' });
+      if (!sessionRes.ok) {
+        showAlert('আপনার সেশন শেষ হয়ে গেছে। অনুগ্রহ করে পুনরায় লগইন করুন।');
+        return;
+      }
       const blob = dataUrlToBlob(resizedDataUrl);
       const formData = new FormData();
       formData.append('docType', activeResizerTab);
@@ -378,7 +388,6 @@ export default function DocumentVaultPage() {
       formData.append('file', blob, activeResizerTab + '.jpg');
       const response = await fetchWithAuth('/api/candidate/upload-document', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: formData
       });
       const data = await parseJsonSafe(response);
