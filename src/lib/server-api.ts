@@ -56,15 +56,14 @@ async function fetchBackendJson(path: string, revalidateSeconds = 30): Promise<a
 
   const requestPromise = (async () => {
     for (const base of getCandidateBackendUrls()) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 2500);
       try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 2500);
         const res = await fetch(`${base}${path}`, {
           next: revalidateSeconds === 0 ? { revalidate: 0 } : { revalidate: revalidateSeconds },
           headers: { Accept: 'application/json' },
           signal: controller.signal,
         });
-        clearTimeout(timeout);
         if (res.ok) {
           preferredBaseUrl = base;
           const json = await res.json();
@@ -85,8 +84,16 @@ async function fetchBackendJson(path: string, revalidateSeconds = 30): Promise<a
           preferredBaseUrl = base;
           return { __httpNotFound: true };
         }
+        if (preferredBaseUrl === base) {
+          preferredBaseUrl = null;
+        }
       } catch {
+        if (preferredBaseUrl === base) {
+          preferredBaseUrl = null;
+        }
         // Try next candidate backend URL
+      } finally {
+        clearTimeout(timeout);
       }
     }
     return null;
@@ -197,21 +204,26 @@ export const serverApi = {
       ? ((firstPageData.jobs || firstPageData.data) as JobCircular[])
       : [];
 
-    let combined = firstList;
+    const combined: JobCircular[] = [...firstList];
+    const seenIds = new Set(combined.map((j) => j.id));
     const total = Number(firstPageData?.total ?? firstPageData?.meta?.total ?? firstList.length);
+    const maxPages = Math.min(10, Math.ceil(requested / perPage));
 
-    if (requested > 100 && total > 100 && firstList.length === 100) {
-      const secondPageData = await fetchBackendJson(`/api/jobs?limit=100&page=2`, 30);
-      const secondList = Array.isArray(secondPageData?.jobs || secondPageData?.data)
-        ? ((secondPageData.jobs || secondPageData.data) as JobCircular[])
+    let page = 2;
+    let lastPageCount = firstList.length;
+    while (page <= maxPages && combined.length < requested && combined.length < total && lastPageCount === perPage) {
+      const pageData = await fetchBackendJson(`/api/jobs?limit=${perPage}&page=${page}`, 30);
+      const pageList = Array.isArray(pageData?.jobs || pageData?.data)
+        ? ((pageData.jobs || pageData.data) as JobCircular[])
         : [];
-      const seenIds = new Set(combined.map((j) => j.id));
-      for (const item of secondList) {
+      lastPageCount = pageList.length;
+      for (const item of pageList) {
         if (item?.id && !seenIds.has(item.id)) {
           seenIds.add(item.id);
           combined.push(item);
         }
       }
+      page += 1;
     }
 
     return combined
