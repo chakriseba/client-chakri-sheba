@@ -88,7 +88,7 @@ export default function AdminPrintableReceiptModal({
                 </div>
               </div>
               <p className="text-[10px] text-slate-500 mt-2">
-                হেল্পলাইন: ০১৭০০-০০০০০০ • ওয়েবসাইট: job-portal.moshiur.pro • ইমেইল: support@moshiur.pro
+                ওয়েবসাইট: job-portal.moshiur.pro • ইমেইল: support@moshiur.pro
               </p>
             </div>
 
@@ -175,12 +175,12 @@ export default function AdminPrintableReceiptModal({
                 <tr>
                   <td className="py-2 px-3">সরকারি পরীক্ষার মূল আবেদন ফি (Government Application Fee)</td>
                   <td className="py-2 px-3 text-slate-500">টেলিটক / চালানের মাধ্যমে পরিশোধিত</td>
-                  <td className="py-2 px-3 text-right font-mono font-bold">৳{toBanglaNumber(app.governmentFee ?? (app.totalAmount > 80 ? app.totalAmount - 80 : 200))}</td>
+                  <td className="py-2 px-3 text-right font-mono font-bold">৳{toBanglaNumber(app.governmentFee ?? (app.totalAmount > (app.serviceCharge ?? 50) ? app.totalAmount - (app.serviceCharge ?? 50) : 0))}</td>
                 </tr>
                 <tr>
                   <td className="py-2 px-3">চাকরি সেবা আবেদন প্রসেসিং ও ভেরিফিকেশন চার্জ (Service Fee)</td>
                   <td className="py-2 px-3 text-slate-500">প্ল্যাটফর্ম অটোমেশন ও মনিটরিং</td>
-                  <td className="py-2 px-3 text-right font-mono font-bold">৳{toBanglaNumber(app.serviceCharge ?? 80)}</td>
+                  <td className="py-2 px-3 text-right font-mono font-bold">৳{toBanglaNumber(app.serviceCharge ?? 50)}</td>
                 </tr>
                 {Boolean(app.couponDiscount) && (
                   <tr className="text-emerald-700 font-bold bg-emerald-50/50">
