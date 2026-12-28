@@ -2211,7 +2211,14 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
         <div className="space-y-0.5 min-w-0">
           <div className="text-[11px] font-bold text-rose-600 flex items-center gap-1">
             <Clock className="w-3 h-3" />
-            <span>{isExpired ? 'আবেদনের সময় শেষ' : `${toBn(job.daysRemaining)} দিন বাকি`}</span>
+            <span>
+              {CentralDeadlineEngine.getRemainingLabelBn(
+                job,
+                CentralDeadlineEngine.evaluateDeadline(job),
+                typeof job.daysRemaining === 'number' ? job.daysRemaining : null,
+                isExpired,
+              )}
+            </span>
             {selectedPosition && (
               <span className="text-slate-500 font-normal">| {selectedPosition.grade}</span>
             )}

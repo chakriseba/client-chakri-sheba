@@ -93,11 +93,7 @@ export default function JobCard({ job, isExpanded, onTogglePositions }: JobCardP
               : 'bg-emerald-50 text-emerald-800 border border-emerald-300'
           }`}>
             <Clock className="w-3 h-3" />
-            {isExpired
-              ? 'আবেদনের সময় শেষ'
-              : daysLeft !== null
-                ? `${toBanglaNumber(daysLeft)} দিন বাকি`
-                : 'চলমান'}
+            {CentralDeadlineEngine.getRemainingLabelBn(job, deadlineEval, daysLeft, isExpired)}
           </span>
         </div>
 

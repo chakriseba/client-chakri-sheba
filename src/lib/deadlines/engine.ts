@@ -411,4 +411,54 @@ export class CentralDeadlineEngine {
       authoritativeDeadlineTime: deadlineTime
     };
   }
+
+  /**
+   * Formats compact remaining badge text:
+   * shows hours (or minutes) instead of "০ দিন বাকি" when 0 days remain.
+   */
+  public static getRemainingLabelBn(
+    job: Pick<JobCircular, 'deadline'>,
+    evalResult: DeadlineEvaluationResult | null | undefined,
+    daysLeft: number | null | undefined,
+    isExpired: boolean,
+  ): string {
+    if (isExpired) return 'আবেদনের সময় শেষ';
+    if (typeof daysLeft === 'number' && Number.isFinite(daysLeft) && daysLeft > 0) {
+      return `${this.toBn(daysLeft)} দিন বাকি`;
+    }
+    if (daysLeft === 0 || evalResult?.isClosingToday) {
+      let hoursLeft: number | null = null;
+      let minutesLeft: number | null = null;
+
+      if (typeof evalResult?.hoursRemaining === 'number' && Number.isFinite(evalResult.hoursRemaining)) {
+        hoursLeft = Math.max(0, evalResult.hoursRemaining);
+        minutesLeft =
+          typeof evalResult?.minutesRemaining === 'number' && Number.isFinite(evalResult.minutesRemaining)
+            ? Math.max(0, evalResult.minutesRemaining)
+            : 0;
+      } else if (evalResult?.authoritativeDeadlineDate && /^\d{4}-\d{2}-\d{2}$/.test(evalResult.authoritativeDeadlineDate)) {
+        const [y, m, d] = evalResult.authoritativeDeadlineDate.split('-').map(Number);
+        const endOfDayUtcMs = Date.UTC(y, m - 1, d, 23, 59, 59) - BST_OFFSET_MS;
+        const diffMs = Math.max(0, endOfDayUtcMs - Date.now());
+        hoursLeft = Math.floor(diffMs / 3600000);
+        minutesLeft = Math.floor((diffMs % 3600000) / 60000);
+      } else if (job.deadline) {
+        const parsedMs = new Date(job.deadline).getTime();
+        if (Number.isFinite(parsedMs)) {
+          const diffMs = Math.max(0, parsedMs - Date.now());
+          hoursLeft = Math.floor(diffMs / 3600000);
+          minutesLeft = Math.floor((diffMs % 3600000) / 60000);
+        }
+      }
+
+      if (hoursLeft !== null && hoursLeft > 0) {
+        return `${this.toBn(hoursLeft)} ঘণ্টা বাকি`;
+      }
+      if (minutesLeft !== null && minutesLeft > 0) {
+        return `${this.toBn(minutesLeft)} মিনিট বাকি`;
+      }
+      return 'আজ শেষ';
+    }
+    return 'চলমান';
+  }
 }
