@@ -247,15 +247,15 @@ export class JobTaxonomyClassifier {
 
     // 6. Experience Level Resolution
     let experienceLevel: ExperienceLevel = 'not_specified';
-    if (desc.includes('অভিজ্ঞতার প্রয়োজন নেই') || desc.includes('অভিজ্ঞতা নিষ্প্রয়োজন') || desc.includes('no experience') || desc.includes('freshers')) {
+    if (desc.includes('অভিজ্ঞতার প্রয়োজন নেই') || desc.includes('অভিজ্ঞতার প্রয়োজন নেই') || desc.includes('অভিজ্ঞতা নিষ্প্রয়োজন') || desc.includes('অভিজ্ঞতা নিষ্প্রয়োজন') || desc.includes('no experience') || desc.includes('freshers')) {
       experienceLevel = 'no_experience';
     } else if (desc.includes('১ বছর') || desc.includes('1 year')) {
       experienceLevel = '1_plus';
-    } else if (desc.includes('২ বছর') || desc.includes('2 years')) {
+    } else if (desc.includes('২ বছর') || desc.includes('2 year')) {
       experienceLevel = '2_plus';
-    } else if (desc.includes('৩ বছর') || desc.includes('3 years')) {
+    } else if (desc.includes('৩ বছর') || desc.includes('3 year') || desc.includes('৪ বছর') || desc.includes('4 year')) {
       experienceLevel = '3_plus';
-    } else if (desc.includes('৫ বছর') || desc.includes('5 years')) {
+    } else if (desc.includes('৫ বছর') || desc.includes('5 year')) {
       experienceLevel = '5_plus';
     }
 
@@ -265,12 +265,13 @@ export class JobTaxonomyClassifier {
     let salaryMax: number | undefined = undefined;
 
     if (job.salary) {
-      if (job.salary.includes('আলোচনা সাপেক্ষে') || job.salary.includes('negotiable')) {
+      if (job.salary.includes('আলোচনা সাপেক্ষে') || job.salary.toLowerCase().includes('negotiable')) {
         salaryType = 'negotiable';
       } else {
         salaryType = 'disclosed';
-        // Parse digits in salary (e.g. ২২,০০০ - ৫৩,০৬০)
-        const digits = job.salary.replace(/[^\d\-–—]/g, '');
+        // Convert Bangla digits before parsing salary ranges (e.g. ২২,০০০ - ৫৩,০৬০)
+        const enSalary = job.salary.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
+        const digits = enSalary.replace(/[^\d\-–—]/g, '');
         const parts = digits.split(/[\-–—]/);
         if (parts.length >= 2) {
           salaryMin = parseInt(parts[0], 10) || undefined;
@@ -282,9 +283,13 @@ export class JobTaxonomyClassifier {
     }
 
     // 8. Application Status & Deadline evaluation
+    // Treat daysRemaining === 0 (closing today) as open/closing_soon, matching CentralDeadlineEngine
     let applicationStatus: ApplicationStatus = 'open';
-    if (job.daysRemaining !== undefined) {
-      if (job.daysRemaining <= 0) {
+    const rawJobStatus = String((job as any).status || '').toUpperCase();
+    if (rawJobStatus === 'CLOSED' || rawJobStatus === 'EXPIRED' || rawJobStatus === 'CANCELLED') {
+      applicationStatus = 'closed';
+    } else if (typeof job.daysRemaining === 'number' && Number.isFinite(job.daysRemaining)) {
+      if (job.daysRemaining < 0) {
         applicationStatus = 'closed';
       } else if (job.daysRemaining <= 3) {
         applicationStatus = 'closing_soon';
