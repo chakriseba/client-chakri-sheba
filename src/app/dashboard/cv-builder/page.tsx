@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { useCandidateData } from '@/components/shared/CandidateDataProvider';
 import { fetchWithAuth } from '@/lib/axios';
-import { storage } from '@/lib/store';
+import { storage, parseFlexibleDate } from '@/lib/store';
 import { showError, showSuccess } from '@/lib/sweetalert';
 import { toBanglaNumber } from '@/lib/utils';
 
@@ -37,16 +37,29 @@ type CvTemplateId = 'modern' | 'classic' | 'bank' | 'minimal';
 type CvLang = 'bn' | 'en';
 
 interface CvEducationItem {
+  id?: string;
+  level?: string;
   degree: string;
   boardOrUni: string;
+  board?: string;
+  university?: string;
   majorSubject: string;
   year: string;
+  resultType?: string;
   result: string;
+  roll?: string;
+  reg?: string;
+  verificationStatus?: string;
 }
 
 interface CvExperienceItem {
+  id?: string;
   designation: string;
   company: string;
+  organization?: string;
+  startDate?: string;
+  endDate?: string;
+  isCurrent?: boolean;
   duration: string;
   responsibilities: string;
 }
@@ -225,20 +238,38 @@ function buildDraftFromProfile(src: any): CvDraft {
       src?.careerPreferences?.objective ||
       '',
     education: rawEdu.map((e: any) => ({
+      id: e?.id ? String(e.id) : undefined,
+      level: e?.level || undefined,
       degree: e?.degree || e?.degreeName || e?.level || '',
       boardOrUni: e?.boardOrUni || e?.board || e?.university || e?.institution || '',
+      board: e?.board || undefined,
+      university: e?.university || e?.institution || undefined,
       majorSubject: e?.majorSubject || e?.subject || e?.group || '',
       year: String(e?.year || e?.passingYear || ''),
+      resultType: e?.resultType || undefined,
       result: String(e?.result || e?.gpa || ''),
+      roll: e?.roll ?? e?.rollNumber ?? undefined,
+      reg: e?.reg ?? e?.regNumber ?? undefined,
+      verificationStatus: e?.verificationStatus || undefined,
     })),
-    experiences: rawExp.map((exp: any) => ({
-      designation: exp?.designation || exp?.title || '',
-      company: exp?.company || exp?.organization || '',
-      duration:
-        exp?.duration ||
-        (exp?.startDate ? `${exp.startDate} - ${exp.endDate || 'Present'}` : ''),
-      responsibilities: exp?.responsibilities || exp?.description || '',
-    })),
+    experiences: rawExp.map((exp: any) => {
+      const startDate = exp?.startDate || '';
+      const endDate = exp?.endDate || '';
+      const isCurrent = Boolean(exp?.isCurrent || (!endDate && startDate));
+      return {
+        id: exp?.id ? String(exp.id) : undefined,
+        designation: exp?.designation || exp?.title || '',
+        company: exp?.company || exp?.organization || '',
+        organization: exp?.organization || exp?.company || '',
+        startDate,
+        endDate,
+        isCurrent,
+        duration:
+          exp?.duration ||
+          (startDate ? `${startDate} - ${isCurrent || !endDate ? 'বর্তমান' : endDate}` : ''),
+        responsibilities: exp?.responsibilities || exp?.description || '',
+      };
+    }),
     skills: rawSkills
       .map((s: any) => (typeof s === 'string' ? s : s?.name || s?.skillName || ''))
       .filter(Boolean),
@@ -320,8 +351,8 @@ export default function CvBuilderPage() {
 
   const calculateAge = useMemo(() => {
     if (!draft.dob) return '';
-    const birthDate = new Date(draft.dob);
-    if (Number.isNaN(birthDate.getTime()) || birthDate.getFullYear() <= 1950) return '';
+    const birthDate = parseFlexibleDate(draft.dob);
+    if (!birthDate || birthDate.getFullYear() <= 1950) return '';
     const today = new Date();
     let age = today.getFullYear() - birthDate.getFullYear();
     const m = today.getMonth() - birthDate.getMonth();
@@ -378,6 +409,77 @@ export default function CvBuilderPage() {
     setIsSavingCv(true);
     setCvSavedMsg(null);
     try {
+      const existingSkillsArr = Array.isArray(effectiveProfile?.skills) ? effectiveProfile.skills : [];
+      const existingSkillsMap = new Map<string, any>();
+      existingSkillsArr.forEach((s: any) => {
+        if (s && typeof s === 'object' && (s.name || s.skillName)) {
+          existingSkillsMap.set(String(s.name || s.skillName).trim().toLowerCase(), s);
+        }
+      });
+
+      const preservedEducation = draft.education.map((e) => ({
+        ...(e.id ? { id: e.id } : {}),
+        ...(e.level ? { level: e.level } : {}),
+        degree: e.degree,
+        boardOrUni: e.boardOrUni,
+        board: e.board ?? (!e.university ? e.boardOrUni : undefined),
+        ...(e.university ? { university: e.university } : {}),
+        majorSubject: e.majorSubject,
+        year: e.year,
+        ...(e.resultType ? { resultType: e.resultType } : {}),
+        result: e.result,
+        ...(e.roll !== undefined ? { roll: e.roll } : {}),
+        ...(e.reg !== undefined ? { reg: e.reg } : {}),
+        ...(e.verificationStatus ? { verificationStatus: e.verificationStatus } : {}),
+      }));
+
+      const preservedExperiences = draft.experiences.map((exp, idx) => {
+        let startDate = exp.startDate || '';
+        let endDate = exp.endDate || '';
+        let isCurrent = Boolean(exp.isCurrent);
+        if (!startDate && exp.duration) {
+          const parts = exp.duration.split(/\s*[-–]\s*/);
+          if (parts[0]) startDate = parts[0].trim();
+          if (parts[1]) {
+            if (/বর্তমান|present|current/i.test(parts[1])) {
+              isCurrent = true;
+              endDate = '';
+            } else {
+              endDate = parts[1].trim();
+            }
+          }
+        }
+        return {
+          id: exp.id || `exp_${Date.now()}_${idx}`,
+          designation: exp.designation,
+          organization: exp.company || exp.organization || '',
+          startDate,
+          endDate: isCurrent ? '' : endDate,
+          isCurrent,
+          responsibilities: exp.responsibilities || '',
+        };
+      });
+
+      const preservedSkills = draft.skills.map((skillName, idx) => {
+        const existing = existingSkillsMap.get(skillName.trim().toLowerCase());
+        if (existing) {
+          return {
+            id: existing.id || `sk_${Date.now()}_${idx}`,
+            name: existing.name || skillName,
+            proficiency: existing.proficiency || 'INTERMEDIATE',
+            category: existing.category || 'general',
+            isUserConfirmed: existing.isUserConfirmed ?? true,
+          };
+        }
+        return {
+          id: `sk_${Date.now()}_${idx}`,
+          name: skillName,
+          proficiency: 'INTERMEDIATE',
+          category: 'general',
+          isUserConfirmed: true,
+        };
+      });
+
       const payload = {
         name: draft.name,
         nameBn: draft.nameBn,
@@ -396,9 +498,9 @@ export default function CvBuilderPage() {
         summary: draft.careerObjective,
         professionalSummary: draft.careerObjective,
         careerObjective: draft.careerObjective,
-        education: draft.education,
-        experiences: draft.experiences,
-        skills: draft.skills,
+        education: preservedEducation,
+        experiences: preservedExperiences,
+        skills: preservedSkills,
         languages: draft.languages,
         careerPreferences: {
           ...(effectiveProfile?.careerPreferences || {}),
@@ -1050,7 +1152,7 @@ export default function CvBuilderPage() {
                     type="text"
                     value={exp.duration}
                     onChange={(e) => updateExperienceRow(idx, 'duration', e.target.value)}
-                    placeholder="সময়কাল (যেমন: 2022 - Present)"
+                    placeholder="সময়কাল (যেমন: 2022 - বর্তমান)"
                     className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
                   />
                   <div className="sm:col-span-3 flex items-center gap-1.5">
