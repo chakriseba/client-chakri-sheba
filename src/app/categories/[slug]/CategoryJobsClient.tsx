@@ -54,7 +54,38 @@ export default function CategoryJobsClient({ categorySlug, initialResult }: Prop
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
-          setResult(data);
+          setResult((prev) => {
+            const nextJobs = Array.isArray(data.jobs) ? data.jobs : prev.jobs;
+            const nextTotal =
+              typeof data.total === 'number'
+                ? data.total
+                : typeof data.meta?.total === 'number'
+                  ? data.meta.total
+                  : nextJobs.length;
+            const nextTotalPages =
+              typeof data.totalPages === 'number'
+                ? data.totalPages
+                : typeof data.meta?.totalPages === 'number'
+                  ? data.meta.totalPages
+                  : Math.max(1, Math.ceil(nextTotal / 12));
+            return {
+              ...prev,
+              ...data,
+              jobs: nextJobs,
+              total: nextTotal,
+              totalPages: nextTotalPages,
+              facets: data.facets
+                ? {
+                    categories: Array.isArray(data.facets.categories) ? data.facets.categories : prev.facets.categories,
+                    divisions: Array.isArray(data.facets.divisions) ? data.facets.divisions : prev.facets.divisions,
+                    educationLevels: Array.isArray(data.facets.educationLevels) ? data.facets.educationLevels : prev.facets.educationLevels,
+                    jobTypes: Array.isArray(data.facets.jobTypes) ? data.facets.jobTypes : prev.facets.jobTypes,
+                    orgTypes: Array.isArray(data.facets.orgTypes) ? data.facets.orgTypes : prev.facets.orgTypes,
+                    statuses: Array.isArray(data.facets.statuses) ? data.facets.statuses : prev.facets.statuses,
+                  }
+                : prev.facets,
+            };
+          });
         }
       }
     } catch (err) {
@@ -171,7 +202,7 @@ export default function CategoryJobsClient({ categorySlug, initialResult }: Prop
               onChange={(val) => setSelectedDivision(val)}
               options={[
                 { value: 'all', label: 'সকল বিভাগ (All Divisions)' },
-                ...result.facets.divisions.map((d) => ({
+                ...(result.facets?.divisions || []).map((d) => ({
                   value: d.id,
                   label: `${d.name_bn} (${d.count})`,
                 })),
@@ -188,7 +219,7 @@ export default function CategoryJobsClient({ categorySlug, initialResult }: Prop
               onChange={(val) => setSelectedEducation(val)}
               options={[
                 { value: 'all', label: 'সকল শিক্ষাগত যোগ্যতা' },
-                ...result.facets.educationLevels.map((edu) => ({
+                ...(result.facets?.educationLevels || []).map((edu) => ({
                   value: edu.id,
                   label: `${edu.name_bn} (${edu.count})`,
                 })),
@@ -205,7 +236,7 @@ export default function CategoryJobsClient({ categorySlug, initialResult }: Prop
               onChange={(val) => setSelectedJobType(val)}
               options={[
                 { value: 'all', label: 'সকল ধরন' },
-                ...result.facets.jobTypes.map((jt) => ({
+                ...(result.facets?.jobTypes || []).map((jt) => ({
                   value: jt.id,
                   label: `${jt.name_bn} (${jt.count})`,
                 })),
