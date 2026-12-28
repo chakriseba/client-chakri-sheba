@@ -57,19 +57,11 @@ export default async function CustomPage(props: Props) {
     return <CmsPageRenderer page={page as any} initialJobs={publicJobs} />;
   }
 
-  // 2. High-frequency URL Aliases (Guard against redirecting to itself)
+  // 2. High-frequency URL Aliases (excluding routes with dedicated static App Router folders)
   const ROOT_REDIRECTS: Record<string, string> = {
-    'privacy': '/privacy-policy',
-    'privacy-policy': '/privacy-policy',
-    'terms': '/terms-and-conditions',
-    'terms-and-conditions': '/terms-and-conditions',
     'about': '/about-us',
-    'about-us': '/about-us',
     'help': '/faq',
-    'faq': '/faq',
-    'support': '/contact-us',
-    'contact': '/contact-us',
-    'contact-us': '/contact-us',
+    'support': '/contact',
     'circulars': '/jobs',
     'circular': '/jobs',
     'alljobs': '/jobs',
