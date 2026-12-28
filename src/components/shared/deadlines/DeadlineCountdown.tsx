@@ -2,6 +2,7 @@
 
 
 import { showAlert } from '@/lib/sweetalert';
+import { fetchWithAuth } from '@/lib/axios';
 import React, { useState, useEffect } from 'react';
 import { 
   Clock, 
@@ -26,6 +27,28 @@ interface Props {
 function toBn(n: number | string): string {
   const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
   return String(n).replace(/\d/g, d => bnDigits[Number(d)]);
+}
+
+function mapBadgeColor(color?: string): string {
+  if (!color) return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+  if (color.includes('bg-')) return color;
+  switch (color.toLowerCase()) {
+    case 'red':
+    case 'rose':
+      return 'bg-rose-50 text-rose-700 border-rose-200';
+    case 'amber':
+    case 'yellow':
+    case 'orange':
+      return 'bg-amber-100 text-amber-800 border-amber-300';
+    case 'slate':
+    case 'gray':
+    case 'grey':
+      return 'bg-slate-100 text-slate-600 border-slate-300';
+    case 'emerald':
+    case 'green':
+    default:
+      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+  }
 }
 
 export default function DeadlineCountdown({
@@ -57,12 +80,13 @@ export default function DeadlineCountdown({
       .then(data => {
         if (!isMounted || !data.success) return;
         const ev = data.evaluation;
+        const isClosedStatus = ['CLOSED', 'EXPIRED', 'CANCELLED', 'SUSPENDED'].includes(String(ev.status || '').toUpperCase());
         setDays(ev.daysRemaining);
         setHours(ev.hoursRemaining ?? null);
         setMinutes(ev.minutesRemaining ?? null);
-        const sec = ev.secondsRemaining ?? 59;
+        const sec = ev.secondsRemaining ?? 0;
         setSeconds(sec);
-        if (ev.hasExactTime && ev.hoursRemaining !== null && ev.hoursRemaining !== undefined) {
+        if (!isClosedStatus && ev.hasExactTime && ev.hoursRemaining !== null && ev.hoursRemaining !== undefined) {
           const totalSecs =
             Math.max(0, ev.daysRemaining) * 86400 +
             Math.max(0, ev.hoursRemaining ?? 0) * 3600 +
@@ -72,10 +96,10 @@ export default function DeadlineCountdown({
         } else {
           setTargetMs(null);
         }
-        setStatus(ev.status);
+        setStatus(String(ev.status || 'OPEN').toUpperCase());
         setLabelBn(ev.labelBn);
-        setBadgeColor(ev.badgeColor);
-        setHasExactTime(ev.hasExactTime);
+        setBadgeColor(mapBadgeColor(ev.badgeColor));
+        setHasExactTime(!isClosedStatus && Boolean(ev.hasExactTime));
         if (data.subscription) {
           setIsSubscribed(data.subscription.isSubscribed);
         }
@@ -122,7 +146,7 @@ export default function DeadlineCountdown({
     setIsTogglingReminder(true);
     try {
       if (isSubscribed) {
-        const res = await fetch(`/api/candidate/job-reminders?jobId=${jobId}`, {
+        const res = await fetchWithAuth(`/api/candidate/job-reminders?jobId=${jobId}`, {
           method: 'DELETE'
         });
         if (res.ok) {
@@ -130,7 +154,7 @@ export default function DeadlineCountdown({
           showAlert('ডেডলাইন রিমাইন্ডার বন্ধ করা হয়েছে।');
         }
       } else {
-        const res = await fetch('/api/candidate/job-reminders', {
+        const res = await fetchWithAuth('/api/candidate/job-reminders', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -153,6 +177,8 @@ export default function DeadlineCountdown({
     }
   };
 
+  const isClosed = status === 'CANCELLED' || status === 'SUSPENDED' || status === 'CLOSED' || status === 'EXPIRED';
+
   // Compact Pill Badge for Job Cards
   if (compact) {
     return (
@@ -167,7 +193,7 @@ export default function DeadlineCountdown({
   return (
     <div className={`border-t border-b border-slate-200/90 py-3 flex flex-wrap items-center justify-between gap-2.5 ${className}`}>
       <h4 className="text-xs sm:text-sm font-bold text-slate-700 flex items-center gap-2">
-        {hasExactTime && status !== 'CANCELLED' && status !== 'SUSPENDED' && status !== 'CLOSED' && (
+        {hasExactTime && !isClosed && (
           <span className="relative flex h-2 w-2 shrink-0">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
@@ -176,7 +202,8 @@ export default function DeadlineCountdown({
         <span>আবেদনের সময়সীমা ও ডেডলাইন</span>
       </h4>
 
-      {status !== 'CANCELLED' && status !== 'SUSPENDED' && status !== 'CLOSED' && status !== 'UNKNOWN' ? (
+      <div className="flex flex-wrap items-center gap-2">
+      {!isClosed && status !== 'UNKNOWN' ? (
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-bold text-slate-900">
           {hasExactTime && hours !== null ? (
             <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 font-mono tabular-nums">
@@ -217,6 +244,23 @@ export default function DeadlineCountdown({
           )}
         </div>
       )}
+      {showReminderButton && !isClosed && status !== 'UNKNOWN' && (
+        <button
+          type="button"
+          onClick={handleToggleReminder}
+          disabled={isTogglingReminder}
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+            isSubscribed
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+          }`}
+          title={isSubscribed ? 'ডেডলাইন রিমাইন্ডার বন্ধ করুন' : 'ডেডলাইন রিমাইন্ডার চালু করুন'}
+        >
+          {isSubscribed ? <BellOff className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
+          <span>{isSubscribed ? 'রিমাইন্ডার চালু' : 'রিমাইন্ডার'}</span>
+        </button>
+      )}
+      </div>
     </div>
   );
 }
