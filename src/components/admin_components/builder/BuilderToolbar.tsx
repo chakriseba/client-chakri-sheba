@@ -128,6 +128,7 @@ export default function BuilderToolbar({
 
         <div className="flex items-center gap-1.5 mt-4">
           <button
+            type="button"
             onClick={() => setShowPageSettingsModal(true)}
             className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs"
             title="পৃষ্ঠা সেটিংস ও এসইও (Meta Title, Description, Slug)"
@@ -137,6 +138,7 @@ export default function BuilderToolbar({
           </button>
 
           <button
+            type="button"
             onClick={() => setShowChromeSettingsModal(true)}
             className="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
             title="হেডার, ফুটার, লোগো ও নোটিশ বার কাস্টমাইজ করুন"
@@ -146,6 +148,7 @@ export default function BuilderToolbar({
           </button>
 
           <button
+            type="button"
             onClick={() => setShowNewPageModal(true)}
             className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-xs"
           >
@@ -155,6 +158,7 @@ export default function BuilderToolbar({
 
           {!currentPage?.isSystemPage && (
             <button
+              type="button"
               onClick={onDeletePage}
               className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
               title="পৃষ্ঠাটি মুছে ফেলুন"
@@ -169,6 +173,7 @@ export default function BuilderToolbar({
       {/* Center: Viewport Switcher */}
       <div className="flex items-center justify-center bg-slate-100 p-1 rounded-2xl border border-slate-200 self-center">
         <button
+          type="button"
           onClick={() => setViewport('desktop')}
           className={'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ' + (
             viewport === 'desktop' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
@@ -178,6 +183,7 @@ export default function BuilderToolbar({
           <span className="hidden sm:inline">ডেস্কটপ</span>
         </button>
         <button
+          type="button"
           onClick={() => setViewport('tablet')}
           className={'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ' + (
             viewport === 'tablet' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
@@ -187,6 +193,7 @@ export default function BuilderToolbar({
           <span className="hidden sm:inline">ট্যাবলেট</span>
         </button>
         <button
+          type="button"
           onClick={() => setViewport('mobile')}
           className={'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ' + (
             viewport === 'mobile' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
@@ -248,7 +255,11 @@ export default function BuilderToolbar({
         )}
 
         <a
-          href={currentPage?.slug === '/home-cms-draft' ? '/' : (currentPage?.slug || '/')}
+          href={(() => {
+            const raw = (currentPage?.slug || '/').trim();
+            if (raw === 'home' || raw === '/home' || raw === 'home-cms-draft' || raw === '/home-cms-draft') return '/';
+            return raw.startsWith('/') ? raw : `/${raw}`;
+          })()}
           target="_blank"
           rel="noopener noreferrer"
           className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
@@ -281,6 +292,7 @@ export default function BuilderToolbar({
         </div>
 
         <button
+          type="button"
           onClick={() => setShowHistoryModal(true)}
           className="px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
         >
@@ -289,6 +301,7 @@ export default function BuilderToolbar({
         </button>
 
         <button
+          type="button"
           onClick={onSaveDraft}
           className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5"
         >
@@ -297,6 +310,7 @@ export default function BuilderToolbar({
         </button>
 
         <button
+          type="button"
           onClick={() => setShowPublishModal(true)}
           className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-1.5"
         >
