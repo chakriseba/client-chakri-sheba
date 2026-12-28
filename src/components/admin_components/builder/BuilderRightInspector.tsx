@@ -91,7 +91,7 @@ export default function BuilderRightInspector({
   ];
 
   return (
-    <div className="w-84 bg-white border-l border-slate-200/90 flex flex-col h-full font-solaiman flex-shrink-0 shadow-xs">
+    <div className="w-80 bg-white border-l border-slate-200/90 flex flex-col h-full font-solaiman flex-shrink-0 shadow-xs">
       {/* Top Header */}
       <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
         <div className="flex items-center gap-2 min-w-0">
@@ -355,7 +355,10 @@ export default function BuilderRightInspector({
                       min={1}
                       max={24}
                       value={content.limit || 6}
-                      onChange={(e) => updateContent('limit', Number(e.target.value))}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        updateContent('limit', Number.isFinite(val) ? Math.min(24, Math.max(1, val)) : 6);
+                      }}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
                     />
                   </div>
@@ -692,7 +695,6 @@ export default function BuilderRightInspector({
               </label>
               <input
                 type="text"
-                placeholder="যেমন: faq-section"
                 value={activeSection.id}
                 readOnly
                 className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono text-slate-500"
