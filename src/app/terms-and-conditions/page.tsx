@@ -1,12 +1,18 @@
 import React from 'react';
+import Link from 'next/link';
 import { Metadata } from 'next';
 import PolicyLayout, { PolicySection } from '@/components/shared/PolicyLayout';
 
 export const dynamic = 'force-dynamic';
 
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://job-portal.moshiur.pro').replace(/\/+$/, '');
+
 export const metadata: Metadata = {
   title: 'ব্যবহারের শর্তাবলী (Terms & Conditions) | চাকরি সেবা',
   description: 'চাকরি সেবা প্ল্যাটফর্মের ব্যবহারের সাধারণ নিয়মাবলী, প্রার্থীর দায়দায়িত্ব ও আইনি শর্তসমূহ।',
+  alternates: {
+    canonical: `${SITE_URL}/terms-and-conditions`,
+  },
 };
 
 export default function TermsPage() {
@@ -17,7 +23,7 @@ export default function TermsPage() {
       content: (
         <>
           <p>
-            চাকরি সেবা (ChakriSheba.com) একটি স্বাধীন এডটেক, ক্যারিয়ার তথ্য ও ডিজিটাল আবেদন সহায়তা কেন্দ্র। আমাদের ওয়েবসাইট ব্যবহার, নোটিফিকেশন সাবস্ক্রিপশন বা ডিজিটাল ভল্ট সেবা গ্রহণের মাধ্যমে আপনি এই শর্তাবলীতে সম্পূর্ণ সম্মতি প্রকাশ করছেন।
+            চাকরি সেবা (Chakri Sheba) একটি স্বাধীন এডটেক, ক্যারিয়ার তথ্য ও ডিজিটাল আবেদন সহায়তা কেন্দ্র। আমাদের ওয়েবসাইট ব্যবহার, নোটিফিকেশন সাবস্ক্রিপশন বা ডিজিটাল ভল্ট সেবা গ্রহণের মাধ্যমে আপনি এই শর্তাবলীতে সম্পূর্ণ সম্মতি প্রকাশ করছেন।
           </p>
           <p>
             চাকরি সেবা কোনো চাকরি প্রদানকারী সংস্থা নয় এবং কোনো চাকরি পাওয়ার নিশ্চয়তা প্রদান করে না। প্রার্থীর মেধা, পরীক্ষার ফলাফল এবং সংশ্লিষ্ট নিয়োগকারী কর্তৃপক্ষের সিদ্ধান্তের ওপর চাকরি চূড়ান্ত হয়।
@@ -73,7 +79,7 @@ export default function TermsPage() {
             আমাদের ওয়েবসাইটে প্রকাশিত সকল সরকারি ফি ও ট্রেজারি চালান চার্জ শতভাগ স্বচ্ছতার সাথে সরকারি নিয়োগ বিজ্ঞপ্তি অনুযায়ী নির্ধারণ করা হয়।
           </p>
           <p>
-            প্রার্থী বিকাশ, নগদ বা ডিজিটাল ওয়ালেটের মাধ্যমে ফি পরিশোধ করতে পারেন। কোনো সরকারি পোর্টালে সার্ভার সমস্যার কারণে আবেদন সাবমিট করা ব্যর্থ হলে প্রার্থীর সম্পূর্ণ অর্থ আমাদের <a href="/refund-policy" className="text-emerald-700 underline font-semibold">রিফান্ড নীতিমালা</a> অনুযায়ী ১০০% ফেরত দেওয়া হয়।
+            প্রার্থী বিকাশ, নগদ বা ডিজিটাল ওয়ালেটের মাধ্যমে ফি পরিশোধ করতে পারেন। কোনো সরকারি পোর্টালে সার্ভার সমস্যার কারণে আবেদন সাবমিট করা ব্যর্থ হলে প্রার্থীর সম্পূর্ণ অর্থ আমাদের <Link href="/refund-policy" className="text-emerald-700 underline font-semibold">রিফান্ড নীতিমালা</Link> অনুযায়ী ১০০% ফেরত দেওয়া হয়।
           </p>
         </>
       )
