@@ -22,7 +22,7 @@ export default function LabtoAiWidgetOffset() {
   useEffect(() => {
     const STYLE_ID = 'cs-labtoai-mobile-offset';
     const HOST_ID = 'ai-shopping-widget-host';
-    const mobileBottom = hasJobStickyBar ? '146px' : '78px';
+    const mobileBottom = hasJobStickyBar ? '156px' : '82px';
 
     const applyOffset = (): boolean => {
       const host = document.getElementById(HOST_ID);
@@ -37,14 +37,21 @@ export default function LabtoAiWidgetOffset() {
       }
       style.textContent = `
         #ai-shopping-widget-container > div {
-          left: 20px !important;
+          left: 16px !important;
           right: auto !important;
         }
         @media (max-width: 767px) {
           #ai-shopping-widget-container > div {
             bottom: calc(${mobileBottom} + env(safe-area-inset-bottom, 0px)) !important;
-            left: 14px !important;
+            left: 10px !important;
             right: auto !important;
+            opacity: 0.92;
+          }
+          #ai-shopping-widget-container button {
+            width: 44px !important;
+            height: 44px !important;
+            min-width: 44px !important;
+            min-height: 44px !important;
           }
         }
       `;

@@ -1544,8 +1544,8 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                                 </div>
                               </div>
                               <div className="text-right text-[11px]">
-                                <div className="font-semibold text-slate-900">{edu.result}</div>
-                                <div className="text-slate-400">{edu.year}</div>
+                                <div className="font-semibold text-slate-900">{toBanglaNumber(edu.result)}</div>
+                                <div className="text-slate-400">{toBanglaNumber(edu.year)}</div>
                               </div>
                             </div>
                           );

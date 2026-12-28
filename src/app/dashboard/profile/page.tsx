@@ -1835,11 +1835,11 @@ function ProfilePageContent() {
                     {edu.university && <span>বিশ্ববিদ্যালয়: <strong>{edu.university}</strong></span>}
                     {!edu.board && !edu.university && <span>প্রতিষ্ঠান/বোর্ড: <strong>{edu.boardOrUni}</strong></span>}
                     <span>•</span>
-                    <span>রোল: {edu.roll}</span>
+                    <span>রোল: {toBanglaNumber(edu.roll)}</span>
                     <span>•</span>
-                    <span>পাস: {edu.year}</span>
+                    <span>পাস: {toBanglaNumber(edu.year)}</span>
                     <span>•</span>
-                    <span className="text-slate-800 font-semibold">ফলাফল: {edu.result}</span>
+                    <span className="text-slate-800 font-semibold">ফলাফল: {toBanglaNumber(edu.result)}</span>
                   </div>
                 </div>
 

@@ -37,6 +37,7 @@ interface FinancialTransactionsLedgerProps {
 interface TransactionRecord {
   id: string;
   trxId: string;
+  trackingNumber?: string;
   candidateName: string;
   candidatePhone: string;
   jobTitle: string;
@@ -114,7 +115,9 @@ export default function FinancialTransactionsLedger({
 
   React.useEffect(() => {
     const applicationRows: TransactionRecord[] = applications.map(application => ({
-      id: application.id, trxId: application.trxId || application.id,
+      id: application.id,
+      trxId: application.trxId || application.id,
+      trackingNumber: (application as any).trackingNumber || (application as any).teleTalkTrackingId || undefined,
       candidateName: application.candidateName, candidatePhone: application.candidatePhone,
       jobTitle: application.jobTitle, govtFee: application.governmentFee ?? application.financialSnapshot?.governmentApplicationFee ?? 0,
       serviceFee: application.financialSnapshot?.finalServiceCharge ?? application.serviceCharge ?? 0,
@@ -405,7 +408,14 @@ export default function FinancialTransactionsLedger({
                           {copiedTrxId === t.trxId ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
                         </button>
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono">{t.id}</div>
+                      <div className="text-[10px] text-slate-400 font-mono flex flex-wrap items-center gap-1.5">
+                        <span>{t.id}</span>
+                        {t.trackingNumber && t.trackingNumber !== t.id && (
+                          <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded font-semibold">
+                            {t.trackingNumber}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2.5 px-3">
                       <div className="font-bold text-slate-900">{t.candidateName}</div>

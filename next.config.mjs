@@ -52,6 +52,15 @@ const nextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: '/govt-jobs',
+        destination: '/government-jobs',
+        permanent: true,
+      },
+    ];
+  },
   async rewrites() {
     const rawBackend =
       process.env.INTERNAL_BACKEND_URL ||
