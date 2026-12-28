@@ -92,6 +92,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
   const eligibleJobs = JobFeedEngine.filterPublicEligibleJobs(canonicalJobs, true);
 
+  const safeDate = (raw?: string | Date | null): Date => {
+    if (!raw) return new Date();
+    const d = raw instanceof Date ? raw : new Date(raw);
+    return Number.isNaN(d.getTime()) ? new Date() : d;
+  };
+
   const jobEntries: MetadataRoute.Sitemap = eligibleJobs
     .filter(job => {
       if ((job as any).deletedAt || (job as any).status === 'DELETED') return false;
@@ -109,7 +115,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })
     .map((job) => ({
       url: `${baseUrl}/jobs/${encodeURIComponent(job.slug || job.id)}`,
-      lastModified: (job as any).lastUpdatedDate ? new Date((job as any).lastUpdatedDate) : new Date(),
+      lastModified: safeDate((job as any).lastUpdatedDate),
       changeFrequency: 'daily',
       priority: 0.8,
     }));
@@ -118,7 +124,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const activeCategories = Array.isArray(categories) ? categories.filter((c: any) => c.isActive !== false && c.is_active !== false) : [];
   const categoryEntries: MetadataRoute.Sitemap = activeCategories.map((cat: any) => ({
     url: `${baseUrl}/categories/${cat.slug}`,
-    lastModified: cat.updatedAt || cat.updated_at ? new Date(cat.updatedAt || cat.updated_at) : new Date(),
+    lastModified: safeDate(cat.updatedAt || cat.updated_at),
     changeFrequency: 'daily',
     priority: 0.8,
   }));
@@ -127,7 +133,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const archiveDates = JobFeedEngine.getDailyArchiveDates(eligibleJobs, 30).filter(a => a.hasJobs);
   const archiveEntries: MetadataRoute.Sitemap = archiveDates.map((a) => ({
     url: `${baseUrl}/daily-jobs/${a.date}`,
-    lastModified: new Date(a.date),
+    lastModified: safeDate(a.date),
     changeFrequency: 'weekly',
     priority: 0.7,
   }));
