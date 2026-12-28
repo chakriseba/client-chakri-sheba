@@ -22,6 +22,7 @@ import {
 import { storage } from '@/lib/store';
 import { authService } from '@/services/auth.service';
 import { extractErrorMessage } from '@/lib/api-error';
+import { toEnDigits } from '@/lib/utils';
 
 function ForgotPasswordWizard() {
   const router = useRouter();
@@ -108,7 +109,7 @@ function ForgotPasswordWizard() {
     e.preventDefault();
     setErrorMsg(null);
 
-    const cleanOtp = otp.trim();
+    const cleanOtp = toEnDigits(otp).replace(/\D/g, '').trim();
     if (!cleanOtp || cleanOtp.length !== 6) {
       setErrorMsg('সঠিক ৬-ডিজিটের ভেরিফিকেশন কোড (OTP) প্রদান করুন।');
       return;
@@ -152,7 +153,7 @@ function ForgotPasswordWizard() {
       setIsLoading(true);
       const data = await authService.resetPassword({
         identifier: identifier.trim(),
-        otp: otp.trim(),
+        otp: toEnDigits(otp).replace(/\D/g, '').trim(),
         newPassword
       });
       if (!data.success) {
@@ -307,7 +308,7 @@ function ForgotPasswordWizard() {
                 required
                 maxLength={6}
                 value={otp}
-                onChange={(e) => setOtp(e.target.value)}
+                onChange={(e) => setOtp(toEnDigits(e.target.value).replace(/\D/g, ''))}
                 placeholder="১২৩৪৫৬"
                 className="w-full text-center tracking-widest font-mono text-lg py-2.5 rounded-xl border border-slate-300 text-slate-900 font-black focus:ring-2 focus:ring-amber-500 focus:outline-none"
               />
