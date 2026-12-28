@@ -24,7 +24,7 @@ import {
   X,
   ArrowRight
 } from 'lucide-react';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import FluidTabBar from './layout/FluidTabBar';
 import { toBanglaNumber } from '@/lib/utils';
 
@@ -34,7 +34,6 @@ export default function DeadlineAlertManager() {
   const [deadlines, setDeadlines] = useState<any[]>([]);
   const [proposals, setProposals] = useState<any[]>([]);
   const [deliveries, setDeliveries] = useState<any[]>([]);
-  const [runs, setRuns] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isActionRunning, setIsActionRunning] = useState<boolean>(false);
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -44,7 +43,7 @@ export default function DeadlineAlertManager() {
     setIsLoading(true);
     try {
       // 1. Fetch deadlines & stats
-      const dlRes = await fetch('/api/admin/deadlines', { headers: getAdminHeaders() });
+      const dlRes = await fetchAdmin('/api/admin/deadlines');
       if (dlRes.ok) {
         const dData = await dlRes.json();
         setDeadlines(dData.jobs || []);
@@ -52,14 +51,14 @@ export default function DeadlineAlertManager() {
       }
 
       // 2. Fetch proposals
-      const propRes = await fetch('/api/admin/circular-changes', { headers: getAdminHeaders() });
+      const propRes = await fetchAdmin('/api/admin/circular-changes');
       if (propRes.ok) {
         const pData = await propRes.json();
         setProposals(pData.proposals || pData.changes || []);
       }
 
       // 3. Fetch deliveries
-      const delRes = await fetch('/api/admin/notifications/deliveries', { headers: getAdminHeaders() });
+      const delRes = await fetchAdmin('/api/admin/notifications/deliveries');
       if (delRes.ok) {
         const delData = await delRes.json();
         setDeliveries(delData.deliveries || []);
@@ -79,9 +78,8 @@ export default function DeadlineAlertManager() {
     const notes = await showPrompt('অনুমোদন সংক্রান্ত নোট লিখুন (ঐচ্ছিক):', 'অফিসিয়াল সার্কুলার যাচাই করে অনুমোদিত');
     setIsActionRunning(true);
     try {
-      const res = await fetch(`/api/admin/circular-changes/${proposalId}`, {
+      const res = await fetchAdmin(`/api/admin/circular-changes/${proposalId}`, {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ action: 'approve', notes })
       });
       const data = await res.json();
@@ -103,9 +101,8 @@ export default function DeadlineAlertManager() {
     if (!reason) return;
     setIsActionRunning(true);
     try {
-      const res = await fetch(`/api/admin/circular-changes/${proposalId}`, {
+      const res = await fetchAdmin(`/api/admin/circular-changes/${proposalId}`, {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ action: 'reject', reason })
       });
       if (res.ok) {
@@ -126,9 +123,8 @@ export default function DeadlineAlertManager() {
     if (!await showConfirm('আপনি কি নিশ্চিত যে এখনই সম্পূর্ণ ডেডলাইন মনিটরিং, এক্সপায়রেশন চেক ও রিমাইন্ডার ডিসপ্যাচ চালাতে চান?')) return;
     setIsActionRunning(true);
     try {
-      const res = await fetch('/api/admin/monitoring/run', {
+      const res = await fetchAdmin('/api/admin/monitoring/run', {
         method: 'POST',
-        headers: getAdminHeaders()
       });
       const data = await res.json();
       if (res.ok) {
