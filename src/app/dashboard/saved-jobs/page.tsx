@@ -1,7 +1,6 @@
 'use client';
 import { fetchPublicJobs } from '@/services/jobs.service';
 
-import DeadlineCountdown from '@/components/shared/deadlines/DeadlineCountdown';
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { 
@@ -18,13 +17,22 @@ import {
   ExternalLink,
   RefreshCw
 } from 'lucide-react';
-import { storage } from '@/lib/store';
+import { storage, parseFlexibleDate } from '@/lib/store';
 import { fetchWithAuth } from '@/lib/axios';
 import { toBanglaNumber } from '@/lib/utils';
 import { JobCircular } from '@/types';
 
-const getDaysRemaining = (job: JobCircular): number =>
-  job.daysRemaining !== undefined ? job.daysRemaining : 10;
+const getDaysRemaining = (job: JobCircular): number | null => {
+  if (typeof job.daysRemaining === 'number' && !Number.isNaN(job.daysRemaining)) {
+    return job.daysRemaining;
+  }
+  const parsed = parseFlexibleDate(job.deadline);
+  if (!parsed) return null;
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const targetStart = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()).getTime();
+  return Math.round((targetStart - todayStart) / 86400000);
+};
 
 export default function SavedJobsPage() {
   const [isMounted, setIsMounted] = useState<boolean>(false);
@@ -46,12 +54,8 @@ export default function SavedJobsPage() {
     const syncWithServer = async () => {
       setIsSyncing(true);
       try {
-        const token = storage.getToken();
-        const headers: Record<string, string> = {};
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-
         // Fetch server saved jobs
-        const res = await fetchWithAuth('/api/candidate/saved-jobs', { headers });
+        const res = await fetchWithAuth('/api/candidate/saved-jobs');
         if (res.ok) {
           const data = await res.json();
           if (data.success && Array.isArray(data.savedJobs)) {
@@ -77,11 +81,7 @@ export default function SavedJobsPage() {
     // 3. Fetch candidate active reminders from Step 08 API
     const fetchReminders = async () => {
       try {
-        const token = storage.getToken();
-        const headers: Record<string, string> = {};
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-
-        const rRes = await fetchWithAuth('/api/candidate/job-reminders', { headers });
+        const rRes = await fetchWithAuth('/api/candidate/job-reminders');
         if (rRes.ok) {
           const rData = await rRes.json();
           if (rData.success && Array.isArray(rData.reminders)) {
@@ -106,9 +106,9 @@ export default function SavedJobsPage() {
     return savedJobs.filter(job => {
       const days = getDaysRemaining(job);
       if (activeUrgencyFilter === 'closing_today') return days === 0;
-      if (activeUrgencyFilter === 'closing_soon') return days > 0 && days <= 3;
-      if (activeUrgencyFilter === 'active') return days >= 0;
-      if (activeUrgencyFilter === 'expired') return days < 0;
+      if (activeUrgencyFilter === 'closing_soon') return days !== null && days > 0 && days <= 3;
+      if (activeUrgencyFilter === 'active') return days === null || days >= 0;
+      if (activeUrgencyFilter === 'expired') return days !== null && days < 0;
       return true;
     });
   }, [savedJobs, activeUrgencyFilter]);
@@ -116,14 +116,9 @@ export default function SavedJobsPage() {
   const handleToggleReminder = async (jobId: string, jobTitle: string) => {
     const isSubscribed = activeReminderJobIds.has(jobId);
     try {
-      const token = storage.getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
       if (isSubscribed) {
         const res = await fetchWithAuth(`/api/candidate/job-reminders?jobId=${encodeURIComponent(jobId)}`, {
           method: 'DELETE',
-          headers
         });
         if (res.ok) {
           setActiveReminderJobIds(prev => {
@@ -141,7 +136,7 @@ export default function SavedJobsPage() {
       } else {
         const res = await fetchWithAuth('/api/candidate/job-reminders', {
           method: 'POST',
-          headers,
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             jobId,
             daysBefore: [7, 3, 1, 0],
@@ -166,13 +161,9 @@ export default function SavedJobsPage() {
 
   const handleRemove = async (id: string) => {
     try {
-      const token = storage.getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
       const response = await fetchWithAuth('/api/candidate/saved-jobs', {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ jobId: id, action: 'unsave' })
       });
       const data = await response.json();
@@ -243,7 +234,7 @@ export default function SavedJobsPage() {
                 : 'bg-white text-amber-700 hover:bg-amber-50 border border-amber-200'
             }`}
           >
-            শীঘ্রই শেষ ({toBanglaNumber(savedJobs.filter(j => getDaysRemaining(j) > 0 && getDaysRemaining(j) <= 3).length)})
+            শীঘ্রই শেষ ({toBanglaNumber(savedJobs.filter(j => { const d = getDaysRemaining(j); return d !== null && d > 0 && d <= 3; }).length)})
           </button>
           <button
             data-testid="urgency-filter-active"
@@ -254,7 +245,7 @@ export default function SavedJobsPage() {
                 : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
             }`}
           >
-            চলমান ({toBanglaNumber(savedJobs.filter(j => getDaysRemaining(j) >= 0).length)})
+            চলমান ({toBanglaNumber(savedJobs.filter(j => { const d = getDaysRemaining(j); return d === null || d >= 0; }).length)})
           </button>
           <button
             data-testid="urgency-filter-expired"
@@ -265,7 +256,7 @@ export default function SavedJobsPage() {
                 : 'bg-white text-slate-500 hover:bg-slate-100 border border-slate-200'
             }`}
           >
-            মেয়াদোত্তীর্ণ ({toBanglaNumber(savedJobs.filter(j => getDaysRemaining(j) < 0).length)})
+            মেয়াদোত্তীর্ণ ({toBanglaNumber(savedJobs.filter(j => { const d = getDaysRemaining(j); return d !== null && d < 0; }).length)})
           </button>
         </div>
       )}
@@ -274,7 +265,7 @@ export default function SavedJobsPage() {
         <div className="space-y-3">
           {filteredSavedJobs.map((job) => {
             const isReminded = activeReminderJobIds.has(job.id);
-            const isExpired = (job.daysRemaining || 0) < 0;
+            const days = getDaysRemaining(job);
             return (
               <div
                 key={job.id}
@@ -289,14 +280,23 @@ export default function SavedJobsPage() {
                     <span className="text-xs text-slate-500 font-semibold">{job.grade}</span>
                   </div>
                   <h3 className="font-bold text-base text-slate-900 hover:text-slate-950 transition-colors">
-                    <Link href={`/jobs/${job.id}`}>{job.title}</Link>
+                    <Link href={`/jobs/${job.slug || job.id}`}>{job.title}</Link>
                   </h3>
                   <div className="text-xs text-slate-500 flex flex-wrap items-center gap-3">
                     <span>{job.organization}</span>
                     <span>•</span>
                     <span>পদসংখ্যা: {toBanglaNumber(job.totalPosts ?? 0)} টি</span>
                     <span>•</span>
-                    <DeadlineCountdown jobId={job.id} deadlineText={job.deadline} initialDaysRemaining={job.daysRemaining} compact={true} />
+                    <span className={`inline-flex items-center gap-1 font-semibold ${days !== null && days < 0 ? 'text-slate-400' : days !== null && days <= 3 ? 'text-rose-600' : 'text-slate-600'}`}>
+                      <Clock className="w-3.5 h-3.5" />
+                      {days === null
+                        ? (job.deadline ? `ডেডলাইন: ${job.deadline}` : 'চলমান')
+                        : days < 0
+                        ? 'মেয়াদোত্তীর্ণ'
+                        : days === 0
+                        ? 'আজই শেষ দিন'
+                        : `${toBanglaNumber(days)} দিন বাকি`}
+                    </span>
                   </div>
                 </div>
 
