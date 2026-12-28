@@ -38,7 +38,7 @@ import {
   Type
 } from 'lucide-react';
 import { FaLandmarkFlag } from 'react-icons/fa6';
-import { storage } from '@/lib/store';
+import { storage, parseFlexibleDate } from '@/lib/store';
 import { fetchWithAuth } from '@/lib/axios';
 import { toBanglaNumber } from '@/lib/utils';
 import { usePlatformSettings, getPlatformContacts } from '@/hooks/usePlatformQueries';
@@ -86,27 +86,39 @@ export default function ApplicationsPage() {
     return 'pending_payment';
   };
 
-  const mapAppItem = (a: any): ApplicationRequest => ({
-    ...a,
-    status: normalizeAppStatus(a.status),
-    teleTalkTrackingId: a.teletalkUserId || a.teleTalkUserId || a.teleTalkTrackingId || a.trackingNumber || '',
-    jobTitle: a.jobTitle || a.job?.title || a.job?.titleBn || 'সরকারি চাকরির আবেদন',
-    organization: a.organization || a.job?.organization || '',
-    date: a.date || (a.submittedAt ? new Date(a.submittedAt).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]),
-    totalAmount: a.totalAmount ?? Number(a.totalPaid || (Number(a.govtFee || 0) + Number(a.serviceFee || 0))),
-  });
+  const mapAppItem = (a: any): ApplicationRequest => {
+    const parsedSubmitted = parseFlexibleDate(a.submittedAt);
+    const safeDate = a.date || (parsedSubmitted ? parsedSubmitted.toISOString().split('T')[0] : '');
+    return {
+      ...a,
+      status: normalizeAppStatus(a.status),
+      teleTalkTrackingId: a.teletalkUserId || a.teleTalkUserId || a.teleTalkTrackingId || a.trackingNumber || '',
+      jobTitle: a.jobTitle || a.job?.title || a.job?.titleBn || 'সরকারি চাকরির আবেদন',
+      organization: a.organization || a.job?.organization || '',
+      date: safeDate,
+      totalAmount: a.totalAmount ?? Number(a.totalPaid || (Number(a.govtFee || 0) + Number(a.serviceFee || 0))),
+    };
+  };
 
-  const getSmsPrefix = (jobId?: string) => {
-    if (!jobId || typeof jobId !== 'string') return 'JOB';
+  const getSmsPrefix = (app?: ApplicationRequest | null) => {
+    const explicit =
+      (app as any)?.smsPrefix ||
+      (app as any)?.teletalkPrefix ||
+      (app as any)?.job?.smsPrefix ||
+      (app as any)?.job?.teletalkPrefix;
+    if (explicit && typeof explicit === 'string' && explicit.trim()) {
+      return explicit.trim().toUpperCase();
+    }
+    const jobId = String(app?.jobId || '').toLowerCase();
     if (jobId.startsWith('bb')) return 'BBAD';
     if (jobId.startsWith('sonali')) return 'SONALI';
     if (jobId.startsWith('bpsc')) return 'BPSC';
     if (jobId.startsWith('ntrca')) return 'NTRCA';
     if (jobId.startsWith('railway')) return 'BR';
-    return jobId.split('-')[0].toUpperCase();
+    return 'JOB';
   };
 
-  const currentPrefix = selectedApp ? getSmsPrefix(selectedApp.jobId) : 'JOB';
+  const currentPrefix = getSmsPrefix(selectedApp);
 
   // Live Sync with Server API on Mount & Window Focus
   const loadApps = async () => {
@@ -246,14 +258,27 @@ export default function ApplicationsPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && (data.success || data.message || data.data)) {
-        const created = data.data || data.messageObj || {
-          id: `msg-${Date.now()}`,
-          senderRole: 'candidate',
-          senderName: 'আপনি',
-          message: chatInput.trim(),
-          createdAt: new Date().toISOString(),
-        };
-        setOrderMessages((prev) => [...prev, created]);
+        const rawCandidate =
+          (data?.data?.message && typeof data.data.message === 'object' ? data.data.message : null) ||
+          (data?.message && typeof data.message === 'object' ? data.message : null) ||
+          data?.messageObj ||
+          (data?.data && typeof data.data === 'object' && typeof data.data.message === 'string' ? data.data : null);
+        const created =
+          rawCandidate && typeof rawCandidate.message === 'string'
+            ? rawCandidate
+            : {
+                id: `msg-${Date.now()}`,
+                senderRole: 'candidate',
+                senderName: 'আপনি',
+                message: chatInput.trim(),
+                createdAt: new Date().toISOString(),
+              };
+        const updatedList = Array.isArray(data?.data?.messages)
+          ? data.data.messages.filter((item: any) => item && typeof item.message === 'string')
+          : Array.isArray(data?.messages)
+            ? data.messages.filter((item: any) => item && typeof item.message === 'string')
+            : null;
+        setOrderMessages((prev) => (updatedList && updatedList.length > 0 ? updatedList : [...prev, created]));
         setChatInput('');
       } else {
         showAlert(data.error || 'বার্তা পাঠানো যায়নি।');
@@ -329,9 +354,10 @@ export default function ApplicationsPage() {
         body: JSON.stringify({
           applicationId: selectedApp.id,
           trxId: disputeTrxId.trim().toUpperCase(),
-          senderPhone: disputeSenderPhone.trim(),
           status: 'pending_payment',
-          notes: 'প্রার্থী কর্তৃক TrxID সংশোধন বা পুনরায় জমা দেওয়া হয়েছে।'
+          notes: disputeSenderPhone.trim()
+            ? `প্রার্থী কর্তৃক TrxID সংশোধন বা পুনরায় জমা দেওয়া হয়েছে। (প্রেরক নম্বর: ${disputeSenderPhone.trim()})`
+            : 'প্রার্থী কর্তৃক TrxID সংশোধন বা পুনরায় জমা দেওয়া হয়েছে।'
         })
       });
 
@@ -401,7 +427,7 @@ export default function ApplicationsPage() {
         id: 'step-4',
         title: isRejected ? 'আবেদন সংশোধন প্রয়োজন' : 'অফিশিয়াল স্লিপ ও ইউজার আইডি প্রদান',
         desc: isCompleted 
-          ? `ইউজার আইডি: ${selectedApp.teleTalkTrackingId || selectedApp.id} ও Applicant Copy উন্মুক্ত।`
+          ? `ইউজার আইডি: ${selectedApp.teleTalkTrackingId || selectedApp.id} ও আবেদনকারীর কপি উন্মুক্ত।`
           : isRejected 
           ? `নোট: ${selectedApp.notes || 'TrxID বা তথ্যে অসামঞ্জস্য রয়েছে। সংশোধন করুন।'}`
           : 'আবেদন সম্পন্ন হওয়ামাত্রই ডাউনলোড স্লিপ ও ট্র্যাকিং ক্রেডেনশিয়াল পাবেন।',
@@ -1128,7 +1154,7 @@ export default function ApplicationsPage() {
                         <div className={`text-[10px] font-bold mb-0.5 ${isAdmin ? 'text-emerald-700' : 'text-emerald-100'}`}>
                           {isAdmin ? m.senderName || 'অ্যাডমিন সাপোর্ট' : 'আপনি'}
                         </div>
-                        <p className="leading-relaxed">{m.message}</p>
+                        <p className="leading-relaxed">{typeof m.message === 'string' ? m.message : ''}</p>
                       </div>
                     );
                   })
@@ -1168,7 +1194,7 @@ export default function ApplicationsPage() {
             <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FileCheck className="w-5 h-5 text-slate-400" />
-                <span className="font-bold text-sm">অফিশিয়াল অ্যাপ্লিকেশন কপি (Applicant's Copy)</span>
+                <span className="font-bold text-sm">অফিশিয়াল অ্যাপ্লিকেশন কপি (আবেদনকারীর কপি)</span>
               </div>
               <div className="flex items-center gap-2">
                 {previewSlipApp.applicantCopyPdfUrl && (
@@ -1394,7 +1420,11 @@ export default function ApplicationsPage() {
                     </div>
                   </div>
                   <p className="text-[10px] text-slate-500 mt-2">
-                    হেল্পলাইন: {contacts.supportPhone || '০১৭৭৪-৩৬৬৬৪৩'} • ওয়েবসাইট: job-portal.moshiur.pro • ইমেইল: {contacts.contactEmail || 'support@moshiur.pro'}
+                    {[
+                      contacts.supportPhone ? `হেল্পলাইন: ${contacts.supportPhone}` : '',
+                      typeof window !== 'undefined' && window.location.host ? `ওয়েবসাইট: ${window.location.host}` : '',
+                      contacts.contactEmail ? `ইমেইল: ${contacts.contactEmail}` : '',
+                    ].filter(Boolean).join(' • ')}
                   </p>
                 </div>
 
@@ -1427,12 +1457,12 @@ export default function ApplicationsPage() {
                   </div>
                   <div>
                     <span className="text-slate-500">নিজ জেলা:</span>{' '}
-                    <strong className="text-slate-900">{receiptApp.candidateDistrict || 'ঢাকা'}</strong>
+                    <strong className="text-slate-900">{receiptApp.candidateDistrict || 'উল্লেখ নেই'}</strong>
                   </div>
                   <div>
                     <span className="text-slate-500">ট্র্যাকিং / ইউজার আইডি:</span>{' '}
                     <strong className="text-slate-800 font-mono font-bold">
-                      {receiptApp.teleTalkTrackingId || receiptApp.corporateTrackingId || 'প্রসেসিং সম্পন্ন'}
+                      {receiptApp.teleTalkTrackingId || receiptApp.corporateTrackingId || 'অপেক্ষমান'}
                     </strong>
                   </div>
                 </div>
@@ -1481,12 +1511,12 @@ export default function ApplicationsPage() {
                     <tr>
                       <td className="py-2 px-3">সরকারি পরীক্ষার মূল আবেদন ফি (Government Application Fee)</td>
                       <td className="py-2 px-3 text-slate-500">টেলিটক / চালানের মাধ্যমে পরিশোধিত</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold">৳{toBanglaNumber(receiptApp.governmentFee ?? (receiptApp.totalAmount > 80 ? receiptApp.totalAmount - 80 : 200))}</td>
+                      <td className="py-2 px-3 text-right font-mono font-bold">৳{toBanglaNumber(receiptApp.governmentFee ?? (receiptApp as any).govtFee ?? Math.max(0, Number(receiptApp.totalAmount || 0) - Number(receiptApp.serviceCharge ?? (receiptApp as any).serviceFee ?? 50)))}</td>
                     </tr>
                     <tr>
                       <td className="py-2 px-3">চাকরি সেবা আবেদন প্রসেসিং ও ভেরিফিকেশন চার্জ (Service Fee)</td>
                       <td className="py-2 px-3 text-slate-500">প্ল্যাটফর্ম অটোমেশন ও মনিটরিং</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold">৳{toBanglaNumber(receiptApp.serviceCharge ?? 80)}</td>
+                      <td className="py-2 px-3 text-right font-mono font-bold">৳{toBanglaNumber(receiptApp.serviceCharge ?? (receiptApp as any).serviceFee ?? 50)}</td>
                     </tr>
                     {Boolean(receiptApp.couponDiscount) && (
                       <tr className="text-slate-800 font-bold bg-slate-100">
@@ -1512,9 +1542,28 @@ export default function ApplicationsPage() {
                   <div className="font-bold text-slate-900 mt-0.5">
                     {receiptApp.paymentMethod} (TrxID: <span className="font-mono text-slate-800">{receiptApp.trxId || 'N/A'}</span>)
                   </div>
-                  <div className="text-[10px] text-slate-800 font-bold mt-1 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" /> পেমেন্ট অনুমোদিত ও লেজারে অন্তর্ভুক্ত
-                  </div>
+                  {(() => {
+                    const st = normalizeAppStatus(receiptApp.status);
+                    if (st === 'completed' || st === 'processing') {
+                      return (
+                        <div className="text-[10px] text-emerald-700 font-bold mt-1 flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" /> পেমেন্ট অনুমোদিত ও লেজারে অন্তর্ভুক্ত
+                        </div>
+                      );
+                    }
+                    if (st === 'rejected') {
+                      return (
+                        <div className="text-[10px] text-rose-700 font-bold mt-1 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3" /> আবেদন বাতিল / সংশোধন প্রয়োজন
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="text-[10px] text-amber-700 font-bold mt-1 flex items-center gap-1">
+                        <Clock className="w-3 h-3" /> পেমেন্ট যাচাইয়ের অপেক্ষায়
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="text-center sm:text-right">
