@@ -208,12 +208,55 @@ const initialNotifs: NotificationItem[] = [
   }
 ];
 
+// Flexible date parser supporting YYYY-MM-DD, ISO timestamps, DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY, and Bangla digits
+export function parseFlexibleDate(raw?: string | null): Date | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+  const normalized = raw
+    .trim()
+    .replace(/[০-৯]/g, (d) => String(bnDigits.indexOf(d)));
+  if (!normalized) return null;
+
+  // YYYY-MM-DD or YYYY/MM/DD (with optional ISO time part)
+  const isoMatch = normalized.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const month = Number(isoMatch[2]);
+    const day = Number(isoMatch[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      const dt = new Date(year, month - 1, day);
+      if (dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day) {
+        return dt;
+      }
+    }
+    return null;
+  }
+
+  // DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
+  const dmyMatch = normalized.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  if (dmyMatch) {
+    const day = Number(dmyMatch[1]);
+    const month = Number(dmyMatch[2]);
+    const year = Number(dmyMatch[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      const dt = new Date(year, month - 1, day);
+      if (dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day) {
+        return dt;
+      }
+    }
+    return null;
+  }
+
+  const parsed = new Date(normalized);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
 // Exact Age Calculator accounting for boundary dates and leap years
 export function calculateExactAge(birthDateStr: string, cutOffDateStr: string): { years: number; months: number; days: number; meetsAge?: boolean } | null {
   if (!birthDateStr || !cutOffDateStr) return null;
-  const birth = new Date(birthDateStr);
-  const cutOff = new Date(cutOffDateStr);
-  if (isNaN(birth.getTime()) || isNaN(cutOff.getTime())) return null;
+  const birth = parseFlexibleDate(birthDateStr);
+  const cutOff = parseFlexibleDate(cutOffDateStr);
+  if (!birth || !cutOff) return null;
   if (birth > cutOff) return { years: 0, months: 0, days: 0 };
 
   let years = cutOff.getFullYear() - birth.getFullYear();
@@ -752,11 +795,8 @@ export const storage = {
     }
 
     // 2. Cut-off Date & Exact Age Calculation
-    const rawCutOff = (job as any).ageCalculationDate || job.ageCutOffDate || (job.deadline && /^\d{4}-\d{2}-\d{2}/.test(String(job.deadline)) ? String(job.deadline).slice(0, 10) : new Date().toISOString().split('T')[0]);
-    const cutOffDateStr = rawCutOff;
-    const ageResult = calculateExactAge(profile.dob, cutOffDateStr);
-    
-    if (!ageResult) {
+    const parsedBirth = parseFlexibleDate(profile.dob);
+    if (!parsedBirth) {
       const msg = 'জন্মতারিখের ফরম্যাট সঠিক নয়। অনুগ্রহ করে YYYY-MM-DD ফরম্যাটে জন্মতারিখ দিন।';
       return {
         status: 'need_info',
@@ -766,9 +806,18 @@ export const storage = {
       };
     }
 
+    const candidateCutOffRaw = (job as any).ageCalculationDate || job.ageCutOffDate || '';
+    const parsedCutOff =
+      parseFlexibleDate(candidateCutOffRaw) ||
+      parseFlexibleDate(job.deadline) ||
+      new Date();
+    const cutOffDateStr = `${parsedCutOff.getFullYear()}-${String(parsedCutOff.getMonth() + 1).padStart(2, '0')}-${String(parsedCutOff.getDate()).padStart(2, '0')}`;
+    const birthIsoStr = `${parsedBirth.getFullYear()}-${String(parsedBirth.getMonth() + 1).padStart(2, '0')}-${String(parsedBirth.getDate()).padStart(2, '0')}`;
+    const ageResult = calculateExactAge(birthIsoStr, cutOffDateStr)!;
+
     const formatCutOffBn = (raw: string) => {
-      const parsed = new Date(raw);
-      if (Number.isNaN(parsed.getTime())) return toBn(raw);
+      const parsed = parseFlexibleDate(raw);
+      if (!parsed) return toBn(raw);
       return parsed.toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' });
     };
 
