@@ -45,10 +45,12 @@ export default function AddressLocationFields({
     normalizeToEnglishDivision(division || getDivisionForDistrict(resolvedDistrict) || 'DHAKA') || 'DHAKA';
   const divisionDistricts = getDistrictsForDivision(resolvedDivision);
   const districtUpazilas = getUpazilasForDistrict(resolvedDistrict);
-  const currentUpzUpper = String(upazila || '').trim().toUpperCase();
+  const currentUpzRaw = String(upazila || '').trim();
+  const currentUpzUpper = currentUpzRaw.toUpperCase();
+  const isCustomUpazilaValue = Boolean(currentUpzRaw && !districtUpazilas.includes(currentUpzUpper));
   const resolvedUpazila = districtUpazilas.includes(currentUpzUpper)
     ? currentUpzUpper
-    : districtUpazilas[0] || '';
+    : currentUpzRaw;
 
   const handleDivisionSelect = (val: string) => {
     const nextDistricts = getDistrictsForDivision(val);
@@ -127,7 +129,7 @@ export default function AddressLocationFields({
                 value: div,
                 label: `${div} (${BD_DIVISIONS_MAP[div]?.bn || div})`,
               })),
-              ...(allowCustom ? [{ value: '__custom__', label: 'OTHER (TYPE CUSTOM DIVISION)...' }] : []),
+              ...(allowCustom ? [{ value: '__custom__', label: 'অন্যান্য (কাস্টম বিভাগ লিখুন)...' }] : []),
             ]}
           />
         )}
@@ -179,7 +181,7 @@ export default function AddressLocationFields({
                 value: d.en,
                 label: `${d.en} (${d.bn})`,
               })),
-              ...(allowCustom ? [{ value: '__custom__', label: 'OTHER (TYPE CUSTOM DISTRICT)...' }] : []),
+              ...(allowCustom ? [{ value: '__custom__', label: 'অন্যান্য (কাস্টম জেলা লিখুন)...' }] : []),
             ]}
           />
         )}
@@ -231,11 +233,12 @@ export default function AddressLocationFields({
             }}
             buttonClassName={buttonClassName}
             options={[
+              ...(isCustomUpazilaValue ? [{ value: currentUpzRaw, label: currentUpzRaw }] : []),
               ...districtUpazilas.map((u) => ({
                 value: u,
                 label: u,
               })),
-              ...(allowCustom ? [{ value: '__custom__', label: 'OTHER (TYPE CUSTOM)...' }] : []),
+              ...(allowCustom ? [{ value: '__custom__', label: 'অন্যান্য (কাস্টম লিখুন)...' }] : []),
             ]}
           />
         )}
