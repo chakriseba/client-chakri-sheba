@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { authService, loginService } from '@/services';
-import { storage } from '@/lib/store';
+import { fetchWithAuth } from '@/lib/axios';
 import type { AuthState, AuthUser, LoginRequest, RegisterRequest } from '@/types';
 
 const INITIAL_AUTH: AuthState = {
@@ -17,33 +17,14 @@ export function useAuth() {
   const [loading, setLoading] = useState(true);
 
   const refreshSession = useCallback(async () => {
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+    if (pathname.startsWith('/admin')) {
+      setLoading(false);
+      return null;
+    }
+
     try {
-      const localAuth = storage.getAuth();
-      const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
-      const isPrivateRoute =
-        pathname.startsWith('/dashboard') ||
-        pathname.startsWith('/admin') ||
-        pathname.startsWith('/apply') ||
-        pathname.startsWith('/login');
-      if (!localAuth.isLoggedIn && !isPrivateRoute) {
-        setUser(null);
-        setAuth(INITIAL_AUTH);
-        return null;
-      }
-
-      let res = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store' });
-
-      // If 401 and user previously had a session, attempt silent refresh before clearing auth state
-      if (!res.ok && res.status === 401 && localAuth.isLoggedIn) {
-        const refreshRes = await fetch('/api/auth/refresh-token', {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-        });
-        if (refreshRes.ok) {
-          res = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store' });
-        }
-      }
+      const res = await fetchWithAuth('/api/auth/me', { cache: 'no-store' });
 
       if (res.ok) {
         const data = await res.json();
@@ -74,7 +55,10 @@ export function useAuth() {
 
   useEffect(() => {
     refreshSession();
-    const handleChange = () => {
+    const handleChange = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail?.fromLogin) {
+        return;
+      }
       refreshSession();
     };
     window.addEventListener('cs_auth_changed', handleChange);
@@ -89,8 +73,8 @@ export function useAuth() {
     async (payload: LoginRequest) => {
       const result = await loginService.login(payload);
       if (result.success) {
-        window.dispatchEvent(new Event('cs_auth_changed'));
-        await refreshSession();
+        const userData = await refreshSession();
+        window.dispatchEvent(new CustomEvent('cs_auth_changed', { detail: { fromLogin: true, user: userData } }));
       }
       return result;
     },
