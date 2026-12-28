@@ -25,7 +25,7 @@ import {
   Star
 } from 'lucide-react';
 import { FaCamera, FaIdCard, FaLandmarkFlag, FaPenNib } from 'react-icons/fa6';
-import { storage } from '@/lib/store';
+import { storage, syncAuthFromServer } from '@/lib/store';
 
 export default function VaultPublicPage() {
   const [isMounted, setIsMounted] = useState(false);
@@ -47,26 +47,34 @@ export default function VaultPublicPage() {
 
   useEffect(() => {
     setIsMounted(true);
-    const auth = storage.getAuth();
-    if (auth.isLoggedIn && auth.role === 'candidate') {
-      setIsLoggedIn(true);
-      setUser(storage.getUser());
-    }
+    let cancelled = false;
+    const resolveAuth = async () => {
+      let auth = storage.getAuth();
+      if (!auth.isLoggedIn) {
+        auth = await syncAuthFromServer();
+      }
+      if (cancelled) return;
+      if (auth.isLoggedIn && auth.role === 'candidate') {
+        setIsLoggedIn(true);
+        setUser(storage.getUser());
+      }
+    };
+    resolveAuth();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleSelectPreset = (preset: 'photo' | 'signature') => {
     setActiveResizerTab(preset);
-    if (preset === 'photo') {
-      setTargetWidth(300);
-      setTargetHeight(300);
-      setMaxAllowedKb(100);
-    } else {
-      setTargetWidth(300);
-      setTargetHeight(80);
-      setMaxAllowedKb(60);
-    }
+    const nextW = 300;
+    const nextH = preset === 'photo' ? 300 : 80;
+    const nextMaxKb = preset === 'photo' ? 100 : 60;
+    setTargetWidth(nextW);
+    setTargetHeight(nextH);
+    setMaxAllowedKb(nextMaxKb);
     if (imagePreview) {
-      processImage(imagePreview, preset === 'photo' ? 300 : 300, preset === 'photo' ? 300 : 80);
+      processImage(imagePreview, nextW, nextH, nextMaxKb, preset);
     }
   };
 
@@ -84,12 +92,18 @@ export default function VaultPublicPage() {
     reader.onload = (event) => {
       const src = event.target?.result as string;
       setImagePreview(src);
-      processImage(src, targetWidth, targetHeight);
+      processImage(src, targetWidth, targetHeight, maxAllowedKb, activeResizerTab);
     };
     reader.readAsDataURL(file);
   };
 
-  const processImage = (src: string, width: number, height: number) => {
+  const processImage = (
+    src: string,
+    width: number,
+    height: number,
+    maxKb: number,
+    mode: 'photo' | 'signature'
+  ) => {
     const img = new Image();
     img.src = src;
     img.onload = () => {
@@ -99,9 +113,29 @@ export default function VaultPublicPage() {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
+      // White background so transparent PNGs do not render black when exported as JPEG
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, 0, 0, width, height);
+
+      if (mode === 'photo') {
+        // Center-crop (cover) preserving aspect ratio
+        const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
+        const drawW = img.naturalWidth * scale;
+        const drawH = img.naturalHeight * scale;
+        const dx = (width - drawW) / 2;
+        const dy = (height - drawH) / 2;
+        ctx.drawImage(img, dx, dy, drawW, drawH);
+      } else {
+        // Fit inside (contain) preserving signature aspect ratio
+        const scale = Math.min(width / img.naturalWidth, height / img.naturalHeight);
+        const drawW = img.naturalWidth * scale;
+        const drawH = img.naturalHeight * scale;
+        const dx = (width - drawW) / 2;
+        const dy = (height - drawH) / 2;
+        ctx.drawImage(img, dx, dy, drawW, drawH);
+      }
 
       let quality = 0.92;
       let dataUrl = canvas.toDataURL('image/jpeg', quality);
@@ -110,7 +144,7 @@ export default function VaultPublicPage() {
       let sizeInBytes = 4 * Math.ceil(base64Length / 3) * 0.5624896334383812;
       let sizeKb = Math.round(sizeInBytes / 1024);
 
-      while (sizeKb > maxAllowedKb && quality > 0.4) {
+      while (sizeKb > maxKb && quality > 0.3) {
         quality -= 0.1;
         dataUrl = canvas.toDataURL('image/jpeg', quality);
         base64Length = dataUrl.length - (dataUrl.indexOf(',') + 1);
