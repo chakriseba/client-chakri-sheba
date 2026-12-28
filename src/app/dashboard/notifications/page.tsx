@@ -90,13 +90,9 @@ export default function NotificationsPage() {
 
     // 2. Server API update
     try {
-      const token = storage.getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
       const res = await fetchWithAuth('/api/candidate/notifications', {
         method: 'PATCH',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ id })
       });
@@ -121,14 +117,10 @@ export default function NotificationsPage() {
     window.dispatchEvent(new Event('cs_notifications_changed'));
 
     try {
-      const token = storage.getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
       const res = await fetchWithAuth('/api/candidate/notifications', {
         method: 'PATCH',
-        headers,
-        body: JSON.stringify({ all: true })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ markAll: true })
       });
       if (!res.ok) {
         setNotifications(prevNotifications);
@@ -153,13 +145,8 @@ export default function NotificationsPage() {
     window.dispatchEvent(new Event('cs_notifications_changed'));
 
     try {
-      const token = storage.getToken();
-      const headers: Record<string, string> = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
       const res = await fetchWithAuth(`/api/candidate/notifications?id=${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers
+        method: 'DELETE'
       });
       if (!res.ok) {
         setNotifications(prevNotifications);
