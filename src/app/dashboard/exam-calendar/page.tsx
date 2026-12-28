@@ -19,7 +19,11 @@ import {
   LayoutList,
   CalendarDays,
   ExternalLink,
-  ChevronLeft
+  ChevronLeft,
+  X,
+  Send,
+  Loader2,
+  Plus
 } from 'lucide-react';
 import { storage, parseFlexibleDate } from '@/lib/store';
 import { fetchWithAuth } from '@/lib/axios';
@@ -57,6 +61,61 @@ export default function ExamCalendarPage() {
   const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
   const [calendarYear, setCalendarYear] = useState<number>(() => new Date().getFullYear());
   const [calendarMonth, setCalendarMonth] = useState<number>(() => new Date().getMonth());
+
+  // Exam Date Proposal Modal State (logged-in users only)
+  const [isProposalOpen, setIsProposalOpen] = useState(false);
+  const [proposalJobId, setProposalJobId] = useState('');
+  const [proposalDate, setProposalDate] = useState('');
+  const [proposalNote, setProposalNote] = useState('');
+  const [proposalSourceUrl, setProposalSourceUrl] = useState('');
+  const [isSubmittingProposal, setIsSubmittingProposal] = useState(false);
+  const [proposalError, setProposalError] = useState<string | null>(null);
+  const [proposalSuccess, setProposalSuccess] = useState<string | null>(null);
+
+  const openProposalModal = (jobId?: string) => {
+    setProposalJobId(jobId || jobs[0]?.id || '');
+    setProposalDate('');
+    setProposalNote('');
+    setProposalSourceUrl('');
+    setProposalError(null);
+    setProposalSuccess(null);
+    setIsProposalOpen(true);
+  };
+
+  const handleSubmitProposal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProposalError(null);
+    setProposalSuccess(null);
+    if (!proposalJobId) {
+      setProposalError('অনুগ্রহ করে একটি চাকরির সার্কুলার নির্বাচন করুন।');
+      return;
+    }
+    if (!proposalDate) {
+      setProposalError('অনুগ্রহ করে পরীক্ষার তারিখ নির্বাচন করুন।');
+      return;
+    }
+    setIsSubmittingProposal(true);
+    try {
+      const res = await fetchWithAuth(`/api/jobs/${encodeURIComponent(proposalJobId)}/propose-exam-date`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          examDate: proposalDate,
+          note: proposalNote.trim() || undefined,
+          sourceUrl: proposalSourceUrl.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.message || data?.error || 'পরীক্ষার তারিখ প্রস্তাব জমা দেওয়া যায়নি।');
+      }
+      setProposalSuccess(data?.message || 'আপনার পরীক্ষার তারিখের প্রস্তাব জমা হয়েছে! অ্যাডমিন যাচাই করে প্রকাশ করবেন।');
+    } catch (err: any) {
+      setProposalError(err?.message || 'সার্ভারে যোগাযোগ করতে সমস্যা হয়েছে।');
+    } finally {
+      setIsSubmittingProposal(false);
+    }
+  };
 
   const handlePrevMonth = () => {
     if (calendarMonth === 0) {
@@ -294,6 +353,15 @@ export default function ExamCalendarPage() {
               <span>ক্যালেন্ডার গ্রিড</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => openProposalModal()}
+            className="px-3.5 py-2 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>পরীক্ষার তারিখ জানান</span>
+          </button>
 
           <Link
             href="/dashboard/admit-cards"
@@ -552,7 +620,18 @@ export default function ExamCalendarPage() {
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
+                    {ev.jobId && (
+                      <button
+                        type="button"
+                        onClick={() => openProposalModal(ev.jobId)}
+                        className="px-3 py-2 bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-xl text-xs font-bold border border-sky-200 transition-colors flex items-center gap-1 cursor-pointer"
+                      >
+                        <Calendar className="w-3.5 h-3.5" />
+                        <span>তারিখ প্রস্তাব</span>
+                      </button>
+                    )}
+
                     {ev.jobId && (
                       <Link
                         href={`/jobs/${ev.jobId}`}
@@ -579,6 +658,134 @@ export default function ExamCalendarPage() {
           </div>
         )}
       </div>
+
+      {/* Exam Date Proposal Modal */}
+      {isProposalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsProposalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="পরীক্ষার তারিখ জানান বা আপডেট প্রস্তাব করুন"
+          >
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-emerald-700" />
+                <h3 className="text-sm font-black text-slate-900">পরীক্ষার তারিখ জানান / আপডেট প্রস্তাব</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsProposalOpen(false)}
+                className="p-1.5 hover:bg-slate-200 rounded-lg text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                aria-label="বন্ধ করুন"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitProposal} className="p-5 space-y-4">
+              {proposalError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{proposalError}</span>
+                </div>
+              )}
+
+              {proposalSuccess ? (
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{proposalSuccess}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsProposalOpen(false)}
+                    className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    বন্ধ করুন
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-700 block">চাকরির সার্কুলার *</label>
+                    <select
+                      required
+                      value={proposalJobId}
+                      onChange={(e) => setProposalJobId(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    >
+                      <option value="">সার্কুলার নির্বাচন করুন...</option>
+                      {jobs.map((j) => (
+                        <option key={j.id} value={j.id}>
+                          {j.title} — {j.organization}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-700 block">পরীক্ষার তারিখ *</label>
+                    <input
+                      type="date"
+                      required
+                      value={proposalDate}
+                      onChange={(e) => setProposalDate(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-700 block">বিস্তারিত নোট (ঐচ্ছিক)</label>
+                    <textarea
+                      rows={3}
+                      maxLength={500}
+                      value={proposalNote}
+                      onChange={(e) => setProposalNote(e.target.value)}
+                      placeholder="যেমন: লিখিত পরীক্ষা সকাল ১০টায়, কেন্দ্র ঢাকা..."
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-700 block">অফিশিয়াল নোটিশ লিংক (ঐচ্ছিক)</label>
+                    <input
+                      type="url"
+                      value={proposalSourceUrl}
+                      onChange={(e) => setProposalSourceUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 font-mono bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setIsProposalOpen(false)}
+                      className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                    >
+                      বাতিল
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmittingProposal}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {isSubmittingProposal ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                      <span>{isSubmittingProposal ? 'জমা হচ্ছে...' : 'প্রস্তাব জমা দিন'}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

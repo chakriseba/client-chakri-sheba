@@ -895,45 +895,22 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
               className="w-full"
             />
 
-            {/* Exam Date Banner & User Proposal Trigger */}
-            <div className={`rounded-2xl border px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs ${
-              formattedExamDate
-                ? 'bg-sky-50/90 border-sky-200 text-sky-950'
-                : 'bg-slate-50 border-slate-200 text-slate-700'
-            }`}>
-              <div className="flex items-start gap-2 min-w-0">
-                <Calendar className={`w-4 h-4 shrink-0 mt-0.5 ${formattedExamDate ? 'text-sky-700' : 'text-slate-500'}`} />
+            {/* Read-only Exam Date Banner (shown only when an official exam date is set) */}
+            {formattedExamDate && (
+              <div className="rounded-2xl border px-3.5 py-2.5 flex items-start gap-2 text-xs bg-sky-50/90 border-sky-200 text-sky-950">
+                <Calendar className="w-4 h-4 shrink-0 mt-0.5 text-sky-700" />
                 <div className="min-w-0">
-                  {formattedExamDate ? (
-                    <>
-                      <div className="font-bold text-sky-950">
-                        পরীক্ষার তারিখ: <span className="font-black text-sky-800">{formattedExamDate}</span>
-                      </div>
-                      {rawExamDateNote && (
-                        <div className="text-[11px] text-sky-800/90 mt-0.5 break-words">
-                          {rawExamDateNote}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="font-semibold text-slate-700">
-                      পরীক্ষার তারিখ এখনো নির্ধারিত হয়নি
+                  <div className="font-bold text-sky-950">
+                    পরীক্ষার তারিখ: <span className="font-black text-sky-800">{formattedExamDate}</span>
+                  </div>
+                  {rawExamDateNote && (
+                    <div className="text-[11px] text-sky-800/90 mt-0.5 break-words">
+                      {rawExamDateNote}
                     </div>
                   )}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={openExamDateModal}
-                className={`px-3 py-1.5 rounded-xl font-bold text-[11px] transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
-                  formattedExamDate
-                    ? 'bg-white hover:bg-sky-100 text-sky-800 border-sky-300'
-                    : 'bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300'
-                }`}
-              >
-                পরীক্ষার তারিখ জানান / আপডেট প্রস্তাব করুন
-              </button>
-            </div>
+            )}
 
             {/* Mobile Position Selector & Fee Breakdown Card (< lg only) */}
             {hasMultiplePositions && (
@@ -2498,120 +2475,6 @@ export default function JobDetailClient({ job, relatedJobs = [] }: { job: JobCir
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {isExamDateModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsExamDateModalOpen(false);
-          }}
-        >
-          <div
-            className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
-            role="dialog"
-            aria-modal="true"
-            aria-label="পরীক্ষার তারিখ জানান বা আপডেট প্রস্তাব করুন"
-          >
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-emerald-700" />
-                <h3 className="text-sm font-black text-slate-900">পরীক্ষার তারিখ জানান / আপডেট প্রস্তাব</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsExamDateModalOpen(false)}
-                className="p-1.5 hover:bg-slate-200 rounded-lg text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
-                aria-label="বন্ধ করুন"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitExamDateProposal} className="p-5 space-y-4">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                <strong className="text-slate-800">{job.organization}</strong> সার্কুলারের পরীক্ষার নতুন তারিখ বা সংশোধিত তথ্য জানান। আমাদের অ্যাডমিন টিম যাচাই করে তাৎক্ষণিক প্রকাশ করবে।
-              </p>
-
-              {examDateError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{examDateError}</span>
-                </div>
-              )}
-
-              {examDateSuccess ? (
-                <div className="space-y-4">
-                  <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                    <span>{examDateSuccess}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsExamDateModalOpen(false)}
-                    className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    বন্ধ করুন
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700 block">পরীক্ষার তারিখ *</label>
-                    <input
-                      type="date"
-                      required
-                      value={proposedExamDate}
-                      onChange={(e) => setProposedExamDate(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700 block">বিস্তারিত নোট (ঐচ্ছিক)</label>
-                    <textarea
-                      rows={3}
-                      maxLength={500}
-                      value={proposedExamNote}
-                      onChange={(e) => setProposedExamNote(e.target.value)}
-                      placeholder="যেমন: লিখিত পরীক্ষা সকাল ১০টায়, কেন্দ্র ঢাকা..."
-                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700 block">অফিশিয়াল নোটিশ লিংক (ঐচ্ছিক)</label>
-                    <input
-                      type="url"
-                      value={proposedExamSourceUrl}
-                      onChange={(e) => setProposedExamSourceUrl(e.target.value)}
-                      placeholder="https://..."
-                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 font-mono bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setIsExamDateModalOpen(false)}
-                      className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
-                    >
-                      বাতিল
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isSubmittingExamDate}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {isSubmittingExamDate ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                      <span>{isSubmittingExamDate ? 'জমা হচ্ছে...' : 'প্রস্তাব জমা দিন'}</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </form>
           </div>
         </div>
       )}
