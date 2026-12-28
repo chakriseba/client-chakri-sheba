@@ -134,11 +134,11 @@ export default function SourceRegistryManagement() {
     setFetchError(null);
     try {
       const res = await fetchAdmin(`/api/admin/sources/${src.id}/test`, { method: 'POST' });
-      const data = await res.json();
-      if (data.reachable) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && (data.success || data.reachable)) {
         setSuccessMessage(`সোর্স "${src.name}" সফলভাবে টেস্ট সম্পন্ন হয়েছে! (HTTP ${data.httpStatus || 200})`);
       } else {
-        setFetchError(`কানেকশন টেস্ট ব্যর্থ হয়েছে (${src.name}): ${data.error || "সার্ভার রেসপন্স দেয়নি"}`);
+        setFetchError(`কানেকশন টেস্ট ব্যর্থ হয়েছে (${src.name}): ${data.error || data.message || "সার্ভার রেসপন্স দেয়নি"}`);
       }
       fetchSources();
     } catch (err: any) {
@@ -177,9 +177,10 @@ export default function SourceRegistryManagement() {
       const res = await fetchAdmin('/api/admin/sources/run-all', {
         method: 'POST'
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'সকল সোর্স স্ক্যান ব্যর্থ হয়েছে।');
-      setSuccessMessage(`সকল সক্রিয় সোর্স সফলভাবে স্ক্যান হয়েছে! মোট ${toBanglaNumber(data.report?.totalNewDrafts || 0)}টি নতুন সার্কুলার ড্রাফটে যুক্ত হয়েছে।`);
+      const created = data.draftsCreated ?? data.report?.totalNewDrafts ?? 0;
+      setSuccessMessage(`সকল সক্রিয় সোর্স সফলভাবে স্ক্যান হয়েছে! মোট ${toBanglaNumber(created)}টি নতুন সার্কুলার ড্রাফটে যুক্ত হয়েছে।`);
       fetchSources();
       fetchSpiderRuns();
     } catch (err: any) {
@@ -311,10 +312,12 @@ export default function SourceRegistryManagement() {
         method: 'PUT',
         body: JSON.stringify({ enabled: newStatus, isEnabled: newStatus })
       });
-      if (res.ok) {
-        setSuccessMessage(`সোর্স "${src.name}" ${newStatus ? 'সক্রিয়' : 'স্থগিত'} করা হয়েছে।`);
-        fetchSources();
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || errData.message || 'স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে।');
       }
+      setSuccessMessage(`সোর্স "${src.name}" ${newStatus ? 'সক্রিয়' : 'স্থগিত'} করা হয়েছে।`);
+      fetchSources();
     } catch (err: any) {
       setFetchError(err.message || 'স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে।');
     }
@@ -326,10 +329,12 @@ export default function SourceRegistryManagement() {
       const res = await fetchAdmin(`/api/admin/sources/${src.id}`, {
         method: 'DELETE'
       });
-      if (res.ok) {
-        setSuccessMessage(`সোর্স "${src.name}" মুছে ফেলা হয়েছে।`);
-        fetchSources();
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || errData.message || 'মুছে ফেলা সম্ভব হয়নি।');
       }
+      setSuccessMessage(`সোর্স "${src.name}" মুছে ফেলা হয়েছে।`);
+      fetchSources();
     } catch (err: any) {
       setFetchError(err.message || 'মুছে ফেলা সম্ভব হয়নি।');
     }
@@ -579,7 +584,7 @@ export default function SourceRegistryManagement() {
                               <div>
                                 <div className="font-bold text-slate-900 flex items-center gap-1.5">
                                   <span>{src.name}</span>
-                                  <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${classificationInfo.color}`}>
+                                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${classificationInfo.color}`}>
                                     {classificationInfo.label}
                                   </span>
                                 </div>
@@ -718,29 +723,43 @@ export default function SourceRegistryManagement() {
                     </td>
                   </tr>
                 ) : (
-                  spiderRuns.slice(0, 20).map((run) => (
+                  spiderRuns.slice(0, 20).map((run) => {
+                    const statusUpper = String(run.status || '').toUpperCase();
+                    const isSuccess = statusUpper === 'SUCCESS' || statusUpper === 'COMPLETED';
+                    const isWarning = statusUpper === 'WARNING';
+                    const itemsSaved = (run as any).itemsSaved ?? (run as any).itemsAdded ?? (run as any).newDraftsCreated ?? 0;
+                    const durationSec =
+                      (run as any).durationSeconds !== undefined && (run as any).durationSeconds !== null
+                        ? Number((run as any).durationSeconds)
+                        : run.durationMs
+                        ? Number(run.durationMs) / 1000
+                        : null;
+                    return (
                     <tr key={run.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-2.5 px-4 font-mono font-bold text-slate-800">{run.id}</td>
                       <td className="py-2.5 px-3">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          run.status === 'completed'
+                          isSuccess
                             ? 'bg-emerald-100 text-emerald-800'
+                            : isWarning
+                            ? 'bg-amber-100 text-amber-800'
                             : 'bg-rose-100 text-rose-800'
                         }`}>
-                          {run.status === 'completed' ? 'সফল' : 'ব্যর্থ'}
+                          {isSuccess ? 'সফল' : isWarning ? 'সতর্কতা' : 'ব্যর্থ'}
                         </span>
                       </td>
                       <td className="py-2.5 px-3 font-bold text-emerald-700">
-                        {toBanglaNumber((run as any).itemsAdded ?? (run as any).newDraftsCreated ?? (run as any).jobsExtracted ?? (run as any).itemsFound ?? 0)}টি
+                        {toBanglaNumber(itemsSaved)}টি
                       </td>
                       <td className="py-2.5 px-3 font-mono text-slate-500">
-                        {run.durationMs ? `${toBanglaNumber((run.durationMs / 1000).toFixed(1))}s` : '—'}
+                        {durationSec !== null && Number.isFinite(durationSec) ? `${toBanglaNumber(durationSec.toFixed(1))}s` : '—'}
                       </td>
                       <td className="py-2.5 px-4 text-right font-mono text-slate-500">
                         {(run as any).createdAt || run.startedAt ? new Date((run as any).createdAt || run.startedAt).toLocaleTimeString('bn-BD') : '—'}
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -827,6 +846,45 @@ export default function SourceRegistryManagement() {
                       { value: '1440', label: 'প্রতি ২৪ ঘণ্টা পর' }
                     ]}
                   />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">প্রতিষ্ঠানের নাম (ঐচ্ছিক)</label>
+                <input
+                  type="text"
+                  value={formOrgName}
+                  onChange={(e) => setFormOrgName(e.target.value)}
+                  placeholder="যেমন: বাংলাদেশ ব্যাংক"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">কালেকশন মেথড</label>
+                  <CustomSelect
+                    value={formMethod}
+                    onChange={(val: string) => setFormMethod(val as CollectionMethod)}
+                    options={[
+                      { value: 'html_scrape', label: 'ওয়েব পেজ নোটিশ' },
+                      { value: 'json_api', label: 'সরাসরি এপিআই' },
+                      { value: 'rss_feed', label: 'RSS ফিড' },
+                      { value: 'gemini_ocr_pdf', label: 'অফিসিয়াল PDF সার্কুলার' },
+                      { value: 'manual_entry', label: 'ম্যানুয়াল এন্ট্রি' }
+                    ]}
+                  />
+                </div>
+                <div className="flex items-end pb-2">
+                  <label className="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formEnabled}
+                      onChange={(e) => setFormEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600 rounded"
+                    />
+                    <span>সোর্স সক্রিয় রাখুন</span>
+                  </label>
                 </div>
               </div>
 
