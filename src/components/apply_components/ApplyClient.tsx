@@ -191,7 +191,6 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
   // Discount & Coupon State
   const [availableOffers, setAvailableOffers] = useState<{
     coupons: any[];
-    raffleCampaign: any | null;
   } | null>(null);
   const [inputCouponCode, setInputCouponCode] = useState('');
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
@@ -324,9 +323,6 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
   const effectiveCouponDiscount = appliedSnapshot
     ? toSafeFee((appliedSnapshot as any).discountAmount ?? (appliedSnapshot as any).couponDiscount, 0)
     : 0;
-  const effectiveRaffleDiscount = appliedSnapshot
-    ? toSafeFee((appliedSnapshot as any).raffleRewardAmount ?? (appliedSnapshot as any).raffleBonusDiscount, 0)
-    : 0;
   const snapshotTotal = appliedSnapshot
     ? toSafeFee(
         (appliedSnapshot as any).payableTotal ??
@@ -346,26 +342,26 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
 
   const validateDiscounts = async (
     couponToApply: string | null,
-    raffleId?: string,
     overrideGovtFee?: number,
     overrideServiceFee?: number,
   ) => {
+    if (!couponToApply) {
+      setAppliedSnapshot(null);
+      return;
+    }
     const reqId = ++validateReqIdRef.current;
     setIsValidatingCoupon(true);
     setCouponError(null);
     try {
       const gFee = overrideGovtFee !== undefined ? overrideGovtFee : baseGovtFee;
       const sFee = overrideServiceFee !== undefined ? overrideServiceFee : baseServiceFee;
-      const campaignId =
-        raffleId !== undefined ? raffleId : availableOffers?.raffleCampaign?.id || undefined;
       const res = await fetchWithAuth('/api/discounts/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           governmentFee: gFee,
           serviceCharge: sFee,
-          couponCode: couponToApply ? couponToApply.trim().toUpperCase() : undefined,
-          raffleCampaignId: campaignId,
+          couponCode: couponToApply.trim().toUpperCase(),
         }),
       });
       const data = await res.json();
@@ -405,15 +401,9 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.success) {
-          const activeRaffle =
-            data.raffleCampaign || (Array.isArray(data.raffles) ? data.raffles[0] : null);
           setAvailableOffers({
             coupons: data.coupons || [],
-            raffleCampaign: activeRaffle,
           });
-          if (activeRaffle) {
-            validateDiscounts(null, activeRaffle.id);
-          }
         }
       })
       .catch(() => {});
@@ -465,10 +455,9 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
         setSelectedPositionIndex(firstEligibleIdx);
         setAppliedSnapshot(null);
         const nextFees = getPositionFees(nextPos);
-        if (appliedCouponCode || availableOffers?.raffleCampaign?.id) {
+        if (appliedCouponCode) {
           void validateDiscounts(
             appliedCouponCode,
-            availableOffers?.raffleCampaign?.id,
             nextFees.govtFee,
             nextFees.serviceFee,
           );
@@ -483,10 +472,9 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
     // Clear stale snapshot immediately so summary never flashes previous position's total
     setAppliedSnapshot(null);
     const nextFees = getPositionFees(pos);
-    if (appliedCouponCode || availableOffers?.raffleCampaign?.id) {
+    if (appliedCouponCode) {
       void validateDiscounts(
         appliedCouponCode,
-        availableOffers?.raffleCampaign?.id,
         nextFees.govtFee,
         nextFees.serviceFee,
       );
@@ -503,11 +491,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
     setAppliedCouponCode(null);
     setCouponSuccess(null);
     setCouponError(null);
-    if (availableOffers?.raffleCampaign) {
-      validateDiscounts(null, availableOffers.raffleCampaign.id);
-    } else {
-      setAppliedSnapshot(null);
-    }
+    setAppliedSnapshot(null);
   };
 
   const processImageElement = (img: HTMLImageElement, mode: 'photo' | 'signature') => {
@@ -972,7 +956,6 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
           governmentFee: baseGovtFee,
           serviceCharge: baseServiceFee,
           couponDiscount: effectiveCouponDiscount,
-          raffleDiscount: effectiveRaffleDiscount,
           financialSnapshot: appliedSnapshot || undefined,
           submittedEducation: (userProfile?.education || []).filter((e: any) =>
             selectedEduLevels.includes(e.level),
@@ -2156,12 +2139,6 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                     <span className="font-bold text-slate-900">সর্বমোট প্রদেয়</span>
                     <span className="font-black font-mono text-slate-900">৳{toBanglaNumber(totalFee)}</span>
                   </div>
-                  {effectiveRaffleDiscount > 0 && (
-                    <div className="flex justify-between items-center text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200/70 rounded-lg px-2.5 py-1.5 font-medium">
-                      <span>রাফেল রিওয়ার্ড (প্রদেয় থেকে বাদ নয়)</span>
-                      <span className="font-mono font-bold">৳{toBanglaNumber(effectiveRaffleDiscount)}</span>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>

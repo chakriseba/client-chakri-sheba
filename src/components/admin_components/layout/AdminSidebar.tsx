@@ -128,7 +128,6 @@ export const ADMIN_NAV_ITEMS: NavMainItem[] = [
       { id: 'invoices', label: 'ইনভয়েস ভাউচার' },
       { id: 'service-fees', label: 'সার্ভিস ফি কনফিগারেশন' },
       { id: 'coupons-discounts', label: 'কুপন ও ডিসকাউন্ট কোড' },
-      { id: 'raffle-campaigns', label: 'র্যাফেল ড্র ক্যাম্পেইন' },
       { id: 'platform-operations', label: 'অপারেশনাল খরচ অপটিমাইজেশন' }
     ]
   },

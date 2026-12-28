@@ -1771,13 +1771,12 @@ function AdminContent() {
           label: 'ফিন্যান্স ও ডিসকাউন্ট', 
           icon: CreditCard, 
           badge: stats.activeCoupons ? stats.activeCoupons + ' কুপন' : null,
-          keywords: ['টাকা', 'finance', 'লেনদেন', 'কুপন', 'coupon', 'raffle', 'র‍্যাফেল', 'ইনভয়েস', 'সার্ভিস ফি'],
+          keywords: ['টাকা', 'finance', 'লেনদেন', 'কুপন', 'coupon', 'ইনভয়েস', 'সার্ভিস ফি'],
           subTabs: [
             { id: 'transactions', label: 'ট্রানজেকশন তালিকা ও লেজার' },
             { id: 'invoices', label: 'ইনভয়েস ভাউচার' },
             { id: 'service-fees', label: 'সার্ভিস ফি কনফিগারেশন' },
             { id: 'coupons-discounts', label: 'কুপন ও ডিসকাউন্ট কোড' },
-            { id: 'raffle-campaigns', label: 'র্যাফেল ড্র ক্যাম্পেইন' },
             { id: 'platform-operations', label: 'অপারেশনাল খরচ অপটিমাইজেশন' }
           ]
         },
@@ -3773,12 +3772,6 @@ function AdminContent() {
                               <span className="font-mono">-৳{toBanglaNumber(inspectingApp.couponDiscount || 0)}</span>
                             </div>
                           )}
-                          {Boolean(inspectingApp.raffleDiscount) && (
-                            <div className="flex justify-between text-purple-700 font-semibold">
-                              <span className="flex items-center gap-1"><Gift className="w-3 h-3" /> ক্যাম্পেইন রিবেট</span>
-                              <span className="font-mono">-৳{toBanglaNumber(inspectingApp.raffleDiscount || 0)}</span>
-                            </div>
-                          )}
                           <div className="pt-2 border-t border-slate-100 flex justify-between items-center">
                             <span className="font-bold text-slate-900">সর্বমোট নেট পেমেন্ট</span>
                             <span className="font-mono font-bold text-emerald-700 text-sm">
@@ -5631,10 +5624,10 @@ function AdminContent() {
             </div>
           )}
 
-          {/* TAB 10: FINANCE -> COUPONS & RAFFLE CAMPAIGNS */}
-          {(activeTab === 'coupons-discounts' || activeTab === 'raffle-campaigns') && (
+          {/* TAB 10: FINANCE -> COUPONS & DISCOUNTS */}
+          {activeTab === 'coupons-discounts' && (
             <div className="space-y-4">
-              <CouponsRaffleManagement initialTab={activeTab === 'raffle-campaigns' ? 'raffles' : 'coupons'} />
+              <CouponsRaffleManagement initialTab="coupons" />
             </div>
           )}
 

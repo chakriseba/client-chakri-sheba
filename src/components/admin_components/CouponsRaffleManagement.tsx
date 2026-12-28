@@ -68,8 +68,8 @@ interface CouponsRaffleManagementProps {
   initialTab?: 'coupons' | 'raffles';
 }
 
-export default function CouponsRaffleManagement({ initialTab = 'coupons' }: CouponsRaffleManagementProps = {}) {
-  const [couponsSubTab, setCouponsSubTab] = useState<'coupons' | 'raffles'>(initialTab);
+export default function CouponsRaffleManagement({}: CouponsRaffleManagementProps = {}) {
+  const [couponsSubTab] = useState<'coupons' | 'raffles'>('coupons');
 
   useEffect(() => {
     if (initialTab) {
@@ -665,21 +665,8 @@ export default function CouponsRaffleManagement({ initialTab = 'coupons' }: Coup
                       </div>
                     </div>
 
-                    {/* Stacking & Candidate Eligibility Toggles */}
-                    <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <label className="flex items-center gap-2.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={cAllowCombineWithRaffle}
-                          onChange={(e) => setCAllowCombineWithRaffle(e.target.checked)}
-                          className="w-4 h-4 text-indigo-600 rounded"
-                        />
-                        <div>
-                          <span className="font-bold text-slate-800 block">র‍্যাফেল ক্যাম্পেইনের সাথে কম্বাইন করা যাবে</span>
-                          <span className="text-[11px] text-slate-500">চেক না থাকলে এটি অন্য অফারের সাথে স্ট্যাক হবে না</span>
-                        </div>
-                      </label>
-
+                    {/* Candidate Eligibility Toggle */}
+                    <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 grid grid-cols-1 gap-4">
                       <label className="flex items-center gap-2.5 cursor-pointer">
                         <input
                           type="checkbox"
@@ -825,11 +812,7 @@ export default function CouponsRaffleManagement({ initialTab = 'coupons' }: Coup
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between pt-1 text-xs">
-                          <span className="text-[10px] text-slate-500">
-                            {c.allowCombineWithRaffle ? <span className="inline-flex items-center gap-1"><ZapIcon className="w-3 h-3 text-amber-500" /> র‍্যাফেলের সাথে স্ট্যাকযোগ্য</span> : <span className="inline-flex items-center gap-1"><Lock className="w-3 h-3" /> একক কুপন (স্ট্যাকিং নিষেধ)</span>}
-                          </span>
-
+                        <div className="flex items-center justify-end pt-1 text-xs">
                           <div className="flex items-center gap-2">
                             {c.status === 'active' ? (
                               <button
