@@ -30,9 +30,15 @@ import {
   UniversalAccessPolicy
 } from '@/types/operations.types';
 import { CATEGORY_NAMES_BN } from '@/types/operations.types';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { CustomSelect } from '@/components/ui/Select';
 import { toBanglaNumber } from '@/lib/utils';
+
+const getBstDateParts = () => {
+  const bst = new Date(Date.now() + 6 * 60 * 60 * 1000);
+  const iso = bst.toISOString();
+  return { period: iso.slice(0, 7), date: iso.slice(0, 10) };
+};
 
 export default function PlatformOperationsHub() {
   const [activeSubTab, setActiveSubTab] = useState<'free_access' | 'expenses' | 'budget' | 'usage'>('free_access');
@@ -45,8 +51,8 @@ export default function PlatformOperationsHub() {
   const [varianceReport, setVarianceReport] = useState<BudgetVarianceReport | null>(null);
   const [usageSnapshot, setUsageSnapshot] = useState<PlatformUsageSnapshot | null>(null);
 
-  // Filters
-  const [selectedPeriod, setSelectedPeriod] = useState<string>(new Date().toISOString().slice(0, 7));
+  // Filters (BST timezone)
+  const [selectedPeriod, setSelectedPeriod] = useState<string>(() => getBstDateParts().period);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [natureFilter, setNatureFilter] = useState<string>('all');
@@ -67,10 +73,14 @@ export default function PlatformOperationsHub() {
     currency: 'BDT' as 'BDT' | 'USD',
     costNature: 'ACTUAL_BILLED' as 'ACTUAL_BILLED' | 'ESTIMATED_USAGE',
     paymentStatus: 'paid' as any,
-    expenseDate: new Date().toISOString().slice(0, 10),
+    expenseDate: getBstDateParts().date,
     invoiceNumber: '',
     notes: ''
   });
+
+  useEffect(() => {
+    setNewExpense((prev) => ({ ...prev, billingPeriod: selectedPeriod }));
+  }, [selectedPeriod]);
 
   // Budget Edit Form State
   const [editBudgetAmount, setEditBudgetAmount] = useState('45000');
@@ -80,21 +90,25 @@ export default function PlatformOperationsHub() {
     setIsLoading(true);
     setFeedbackMessage(null);
     try {
-      const headers = getAdminHeaders();
       const [resPolicy, resExpenses, resBudget, resUsage] = await Promise.all([
         fetch('/api/platform/access-policy'),
-        fetch(`/api/admin/operations/expenses?billingPeriod=${selectedPeriod}`, { headers }),
-        fetch(`/api/admin/operations/budget?period=${selectedPeriod}`, { headers }),
-        fetch('/api/admin/operations/usage', { headers })
+        fetchAdmin(`/api/admin/operations/expenses?billingPeriod=${selectedPeriod}`),
+        fetchAdmin(`/api/admin/operations/budget?period=${selectedPeriod}`),
+        fetchAdmin('/api/admin/operations/usage')
       ]);
 
+      const errors: string[] = [];
       if (resPolicy.ok) {
         const d = await resPolicy.json();
         setPolicy(d.policy);
+      } else {
+        errors.push(`পলিসি (${resPolicy.status})`);
       }
       if (resExpenses.ok) {
         const d = await resExpenses.json();
         setExpenses(d.expenses || []);
+      } else {
+        errors.push(`খরচ তালিকা (${resExpenses.status})`);
       }
       if (resBudget.ok) {
         const d = await resBudget.json();
@@ -104,10 +118,17 @@ export default function PlatformOperationsHub() {
           setEditBudgetAmount(String(d.config.monthlyBudgetBdt));
           setEditAlertThreshold(String(d.config.alertThresholdPercent || 80));
         }
+      } else {
+        errors.push(`বাজেট (${resBudget.status})`);
       }
       if (resUsage.ok) {
         const d = await resUsage.json();
         setUsageSnapshot(d.snapshot);
+      } else {
+        errors.push(`ব্যবহার তথ্য (${resUsage.status})`);
+      }
+      if (errors.length > 0) {
+        setFeedbackMessage({ type: 'error', text: `কিছু তথ্য লোড করা যায়নি: ${errors.join(', ')}` });
       }
     } catch (err: any) {
       setFeedbackMessage({ type: 'error', text: 'তথ্য লোড করতে সমস্যা হয়েছে: ' + (err.message || 'Error') });
@@ -129,11 +150,11 @@ export default function PlatformOperationsHub() {
 
     setIsSubmitting(true);
     try {
-      const res = await fetch('/api/admin/operations/expenses', {
+      const res = await fetchAdmin('/api/admin/operations/expenses', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           ...newExpense,
+          billingPeriod: selectedPeriod,
           amount: Number(newExpense.amount)
         })
       });
@@ -150,7 +171,7 @@ export default function PlatformOperationsHub() {
           currency: 'BDT',
           costNature: 'ACTUAL_BILLED',
           paymentStatus: 'paid',
-          expenseDate: new Date().toISOString().slice(0, 10),
+          expenseDate: getBstDateParts().date,
           invoiceNumber: '',
           notes: ''
         });
@@ -170,9 +191,8 @@ export default function PlatformOperationsHub() {
     if (!await showConfirm('আপনি কি নিশ্চিতভাবে এই খরচ রেকর্ডটি মুছে ফেলতে চান?')) return;
 
     try {
-      const res = await fetch(`/api/admin/operations/expenses?id=${id}`, {
+      const res = await fetchAdmin(`/api/admin/operations/expenses?id=${id}`, {
         method: 'DELETE',
-        headers: getAdminHeaders()
       });
       if (res.ok) {
         setFeedbackMessage({ type: 'success', text: 'খরচ রেকর্ড সফলভাবে মুছে ফেলা হয়েছে।' });
@@ -190,9 +210,8 @@ export default function PlatformOperationsHub() {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      const res = await fetch('/api/admin/operations/budget', {
+      const res = await fetchAdmin('/api/admin/operations/budget', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           monthlyBudgetBdt: Number(editBudgetAmount),
           alertThresholdPercent: Number(editAlertThreshold)
@@ -592,7 +611,7 @@ export default function PlatformOperationsHub() {
                   ? 'text-amber-600'
                   : 'text-emerald-700'
               }`}>
-                {varianceReport?.burnRatePercent || 0}%
+                {toBanglaNumber(varianceReport?.burnRatePercent || 0)}%
               </div>
               <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
                 <div
@@ -653,7 +672,7 @@ export default function PlatformOperationsHub() {
                               style={{ width: `${Math.min(100, Number(cat.burnPercent ?? 0))}%` }}
                             />
                           </div>
-                          <span className="font-bold text-[11px] text-slate-600">{Number(cat.burnPercent ?? 0)}%</span>
+                          <span className="font-bold text-[11px] text-slate-600">{toBanglaNumber(Number(cat.burnPercent ?? 0))}%</span>
                         </div>
                       </td>
                     </tr>
@@ -684,7 +703,7 @@ export default function PlatformOperationsHub() {
                 <HardDrive className="w-4 h-4 text-blue-600" />
               </div>
               <div className="text-2xl font-black text-slate-900">{toBanglaNumber(usageSnapshot?.storageFormatted || '0 MB')}</div>
-              <div className="text-[11px] text-slate-500">আনুমানিক ক্লাউড খরচ: ৳{toBanglaNumber(usageSnapshot?.storageEstimatedCostBdt || 15)}/মাস</div>
+              <div className="text-[11px] text-slate-500">আনুমানিক ক্লাউড খরচ: ৳{toBanglaNumber(usageSnapshot?.storageEstimatedCostBdt ?? 0)}/মাস</div>
             </div>
 
             <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs space-y-2">
@@ -717,7 +736,7 @@ export default function PlatformOperationsHub() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
                 <div className="font-bold text-slate-800 flex items-center justify-between">
-                  <span>Google AI Studio / Gemini 1.5 Flash</span>
+                  <span>Google AI Studio / Gemini 2.0 Flash</span>
                   <span className="text-emerald-700">৳0.04 / 1,000 Tokens</span>
                 </div>
                 <p className="text-slate-500 text-[11px]">সার্কুলার অটো-ভেরিফিকেশন, ওসিআর অ্যাসিস্ট ও স্মার্ট ম্যাচিং প্রসেসিং।</p>
@@ -772,7 +791,7 @@ export default function PlatformOperationsHub() {
                 <input
                   type="text"
                   required
-                  placeholder="যেমন: Google AI Studio — Gemini 1.5 Flash Tokens"
+                  placeholder="যেমন: Google AI Studio — Gemini 2.0 Flash Tokens"
                   value={newExpense.title}
                   onChange={(e) => setNewExpense({ ...newExpense, title: e.target.value })}
                   className="w-full p-2.5 rounded-xl border border-slate-200 font-medium"
