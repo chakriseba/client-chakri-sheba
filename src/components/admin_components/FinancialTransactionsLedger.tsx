@@ -22,7 +22,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { ApplicationRequest, JobCircular, WalletTransaction } from '@/types';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { CustomSelect } from '@/components/ui/Select';
 import { toBanglaNumber } from '@/lib/utils';
 
@@ -93,9 +93,7 @@ export default function FinancialTransactionsLedger({
     try {
       setLoading(true);
       setLedgerError(null);
-      const response = await fetch('/api/admin/wallet-transactions', {
-        headers: getAdminHeaders(),
-        credentials: 'include',
+      const response = await fetchAdmin('/api/admin/wallet-transactions', {
         cache: 'no-store'
       });
       const data = await response.json();
@@ -143,14 +141,10 @@ export default function FinancialTransactionsLedger({
           (refId && String(refId).startsWith('APP-')) ||
           (transaction.trxId && String(transaction.trxId).startsWith('APP-'));
         const derivedServiceFee = linkedApp
-          ? (linkedApp.financialSnapshot?.finalServiceCharge ?? linkedApp.serviceCharge ?? 50)
-          : isAppDeduction
-          ? Math.min(50, Number(transaction.amount || 0))
+          ? (linkedApp.financialSnapshot?.finalServiceCharge ?? linkedApp.serviceCharge ?? 0)
           : 0;
         const derivedGovtFee = linkedApp
           ? (linkedApp.governmentFee ?? linkedApp.financialSnapshot?.governmentApplicationFee ?? Math.max(0, Number(transaction.amount || 0) - derivedServiceFee))
-          : isAppDeduction
-          ? Math.max(0, Number(transaction.amount || 0) - derivedServiceFee)
           : 0;
         const resolvedDate = transaction.date || (rawTx.createdAt
           ? new Date(rawTx.createdAt).toLocaleDateString('bn-BD', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -179,10 +173,8 @@ export default function FinancialTransactionsLedger({
     setLedgerError(null);
     try {
       if (transaction.kind === 'application' && !transaction.id.startsWith('TXN-')) {
-        const response = await fetch(`/api/applications/${transaction.id}`, {
+        const response = await fetchAdmin(`/api/admin/applications/${encodeURIComponent(transaction.id)}`, {
           method: 'PATCH',
-          headers: getAdminHeaders(),
-          credentials: 'include',
           body: JSON.stringify({
             applicationId: transaction.id,
             status: decision === 'approve' ? 'processing' : 'rejected',
@@ -196,10 +188,8 @@ export default function FinancialTransactionsLedger({
         await loadWalletTransactions();
         if (onRefresh) onRefresh();
       } else {
-        const response = await fetch(`/api/admin/wallet-transactions/${encodeURIComponent(transaction.id)}/${decision}`, {
+        const response = await fetchAdmin(`/api/admin/wallet-transactions/${encodeURIComponent(transaction.id)}/${decision}`, {
           method: 'POST',
-          headers: getAdminHeaders(),
-          credentials: 'include',
           body: JSON.stringify({
             note: decision === 'approve' ? 'অ্যাডমিন কর্তৃক অনুমোদিত' : 'অ্যাডমিন কর্তৃক বাতিলকৃত',
           })
