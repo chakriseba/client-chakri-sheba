@@ -32,7 +32,7 @@ import {
 import { CompanyProfile, JobCircular } from '@/types';
 
 
-import { fetchAdmin, getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin, uploadAdminMedia } from '@/lib/axios';
 import { CustomSelect } from '@/components/ui/Select';
 import { toBanglaNumber } from '@/lib/utils';
 import { ORG_TYPE_OPTIONS } from '@/constants';
@@ -111,19 +111,10 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await fetchAdmin('/api/admin/media', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json().catch(() => ({}));
-      const url = data?.item?.fileUrl || data?.data?.fileUrl || data?.fileUrl;
-      if (res.ok && url) {
-        setFormLogo(url);
-      } else {
-        setFormError(data?.error || data?.message || 'লোগো আপলোড ব্যর্থ হয়েছে।');
-      }
-    } catch {
-      setFormError('লোগো আপলোড করার সময় নেটওয়ার্ক সমস্যা হয়েছে।');
+      const { uploadedUrl } = await uploadAdminMedia(formData);
+      setFormLogo(uploadedUrl);
+    } catch (err: any) {
+      setFormError(err?.message || 'লোগো আপলোড করার সময় নেটওয়ার্ক সমস্যা হয়েছে।');
     } finally {
       setIsUploadingLogo(false);
       e.target.value = '';
@@ -142,16 +133,20 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
         fetchAdmin('/api/admin/jobs?limit=500')
       ]);
 
-      if (resComp.ok) {
-        const d = await resComp.json();
-        setCompanies(d.companies || []);
+      if (!resComp.ok) {
+        const errData = await resComp.json().catch(() => ({}));
+        throw new Error(errData.error || errData.message || `প্রতিষ্ঠান তালিকা লোড ব্যর্থ হয়েছে (${resComp.status})`);
       }
+      const d = await resComp.json();
+      setCompanies(d.companies || []);
+
       if (resJobs.ok) {
-        const d = await resJobs.json();
-        setAllJobs(d.jobs || []);
+        const jd = await resJobs.json();
+        setAllJobs(jd.jobs || []);
       }
     } catch (err: any) {
       console.error('Failed to load organizations:', err);
+      setFeedback({ type: 'error', text: err?.message || 'প্রতিষ্ঠান তথ্য লোড করতে সমস্যা হয়েছে।' });
     } finally {
       setLoading(false);
     }
@@ -172,7 +167,7 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
     setFormDistrict('ঢাকা');
     setFormDivision('Dhaka');
     setFormWebsite('');
-    setFormLogo('https://images.unsplash.com/photo-1541872703-74c5e44368f9?auto=format&fit=crop&w=120&q=80');
+    setFormLogo('');
     setFormDescription('');
     setFormMetaTitle('');
     setFormMetaDescription('');
@@ -234,6 +229,15 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
     if (!formName.trim()) {
       setFormError('প্রতিষ্ঠানের নাম আবশ্যক');
       return;
+    }
+
+    if (formCustomSchema.trim()) {
+      try {
+        JSON.parse(formCustomSchema.trim());
+      } catch {
+        setFormError('Custom JSON-LD Schema টি বৈধ JSON ফরম্যাটে হতে হবে।');
+        return;
+      }
     }
 
     setIsSubmitting(true);
@@ -323,15 +327,17 @@ export default function OrganizationManagementHub({ onRefreshData, activeTab }: 
         method: 'PUT',
         body: JSON.stringify({ verified: !comp.verified })
       });
-      if (res.ok) {
-        setFeedback({
-          type: 'success',
-          text: `${comp.nameBn || comp.name} এর ভেরিফিকেশন স্ট্যাটাস পরিবর্তন করা হয়েছে।`
-        });
-        fetchData();
-        onRefreshData?.();
-        setTimeout(() => setFeedback(null), 3000);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || errData.message || 'ভেরিফিকেশন স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে।');
       }
+      setFeedback({
+        type: 'success',
+        text: `${comp.nameBn || comp.name} এর ভেরিফিকেশন স্ট্যাটাস পরিবর্তন করা হয়েছে।`
+      });
+      fetchData();
+      onRefreshData?.();
+      setTimeout(() => setFeedback(null), 3000);
     } catch (err: any) {
       setFeedback({ type: 'error', text: err.message });
       setTimeout(() => setFeedback(null), 3000);
