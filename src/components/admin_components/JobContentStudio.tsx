@@ -51,10 +51,26 @@ import {
   ContentRevision
 } from '@/types/content-studio.types';
 import { createNewBlock, blocksToMarkdown } from '@/lib/content_studio/blocks_converter';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import FluidTabBar from './layout/FluidTabBar';
 import { CustomSelect } from '@/components/ui/Select';
 import { toBanglaNumber } from '@/lib/utils';
+
+const sanitizeHref = (raw?: string): string => {
+  if (!raw || typeof raw !== 'string') return '#';
+  const trimmed = raw.trim();
+  if (!trimmed) return '#';
+  if (trimmed.startsWith('/') || trimmed.startsWith('#')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:' || parsed.protocol === 'tel:') {
+      return trimmed;
+    }
+  } catch {
+    return '#';
+  }
+  return '#';
+};
 
 export default function JobContentStudio({ initialDraftId }: { initialDraftId?: string }) {
   // State
@@ -95,7 +111,7 @@ export default function JobContentStudio({ initialDraftId }: { initialDraftId?: 
   const fetchQueue = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/admin/content-studio/queue', { headers: getAdminHeaders() });
+      const res = await fetchAdmin('/api/admin/content-studio/queue');
       const data = await res.json();
       const items = Array.isArray(data.queue) ? data.queue : Array.isArray(data.drafts) ? data.drafts : [];
       if (data.success && items.length >= 0) {
@@ -114,7 +130,7 @@ export default function JobContentStudio({ initialDraftId }: { initialDraftId?: 
   const loadDraftStudioState = async (draftId: string) => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/admin/content-studio/state?draftId=${encodeURIComponent(draftId)}`, { headers: getAdminHeaders() });
+      const res = await fetchAdmin(`/api/admin/content-studio/state?draftId=${encodeURIComponent(draftId)}`);
       const data = await res.json();
       const matched = data.state?.blocks ? data.state : (Array.isArray(data.drafts) ? data.drafts.find((d: any) => d.draftId === draftId || d.id === draftId) : null);
       if (data.success && matched) {
@@ -136,9 +152,8 @@ export default function JobContentStudio({ initialDraftId }: { initialDraftId?: 
     try {
       setSaving(true);
       setSaveStatusText('সংরক্ষণ করা হচ্ছে...');
-      const res = await fetch('/api/admin/content-studio/generate', {
+      const res = await fetchAdmin('/api/admin/content-studio/generate', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           ...studioState,
           id: selectedDraftId,
@@ -172,11 +187,16 @@ export default function JobContentStudio({ initialDraftId }: { initialDraftId?: 
 
     try {
       const normalizedVacancies = Number(toEnDigits(newPostVacancies || '1')) || 1;
-      const normalizedDeadline = toEnDigits(newPostDeadline || '');
+      const rawDeadline = toEnDigits(newPostDeadline || '').trim();
+      const parsedDeadline = rawDeadline ? new Date(rawDeadline) : null;
+      if (rawDeadline && (!parsedDeadline || Number.isNaN(parsedDeadline.getTime()))) {
+        showAlert('সঠিক আবেদনের শেষ তারিখ দিন (যেমন: 2026-12-31)।');
+        return;
+      }
+      const normalizedDeadline = parsedDeadline ? parsedDeadline.toISOString().slice(0, 10) : '';
       setIsCreatingPost(true);
-      const res = await fetch('/api/admin/content-studio/generate', {
+      const res = await fetchAdmin('/api/admin/content-studio/generate', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           title: newPostTitle.trim(),
           organization: newPostOrg.trim(),
@@ -213,9 +233,8 @@ export default function JobContentStudio({ initialDraftId }: { initialDraftId?: 
     try {
       setGenerating(true);
       setSaveStatusText('AI কন্টেন্ট তৈরি হচ্ছে...');
-      const res = await fetch('/api/admin/content-studio/generate', {
+      const res = await fetchAdmin('/api/admin/content-studio/generate', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           id: selectedDraftId,
           draftId: selectedDraftId,
@@ -244,9 +263,8 @@ export default function JobContentStudio({ initialDraftId }: { initialDraftId?: 
     if (!selectedDraftId) return;
     try {
       setLoading(true);
-      const res = await fetch('/api/admin/content-studio/validate', {
+      const res = await fetchAdmin('/api/admin/content-studio/validate', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ id: selectedDraftId, draftId: selectedDraftId })
       });
       const data = await res.json();
@@ -273,9 +291,8 @@ export default function JobContentStudio({ initialDraftId }: { initialDraftId?: 
     if (!await showConfirm('আপনি কি নিশ্চিত যে এই সার্কুলারটির কন্টেন্ট ও এসইও তথ্য অনুমোদিত করে পাবলিক সাইটে প্রকাশ করতে চান?')) return;
     try {
       setLoading(true);
-      const res = await fetch('/api/admin/content-studio/approve', {
+      const res = await fetchAdmin('/api/admin/content-studio/approve', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ id: selectedDraftId, draftId: selectedDraftId })
       });
       const data = await res.json();
@@ -737,9 +754,9 @@ export default function JobContentStudio({ initialDraftId }: { initialDraftId?: 
                     {block.type === 'apply_button' && (
                       <div className="text-center my-4">
                         <a
-                          href={block.content?.url || '#'}
+                          href={sanitizeHref(block.content?.url)}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-all active:scale-95"
                         >
                           <Send className="w-4 h-4" />
@@ -1074,15 +1091,182 @@ export default function JobContentStudio({ initialDraftId }: { initialDraftId?: 
                       </div>
                     )}
 
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">ব্লক কন্টেন্ট সম্পাদনা</label>
-                      <textarea
-                        rows={6}
-                        value={typeof selectedBlock.content === 'string' ? selectedBlock.content : JSON.stringify(selectedBlock.content, null, 2)}
-                        onChange={(e) => handleUpdateBlockContent(selectedBlock.id, e.target.value)}
-                        className="w-full p-2.5 rounded-lg border border-slate-200 font-sans text-xs focus:ring-1 focus:ring-indigo-600 focus:outline-none"
-                      />
-                    </div>
+                    {selectedBlock.type === 'apply_button' ? (
+                      <div className="space-y-3">
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">বাটন টেক্সট</label>
+                          <input
+                            type="text"
+                            value={typeof selectedBlock.content === 'object' && selectedBlock.content ? (selectedBlock.content.label || '') : ''}
+                            onChange={(e) =>
+                              handleUpdateBlockContent(selectedBlock.id, {
+                                ...(typeof selectedBlock.content === 'object' && selectedBlock.content ? selectedBlock.content : {}),
+                                label: e.target.value,
+                              })
+                            }
+                            className="w-full p-2 rounded-lg border border-slate-200 text-xs focus:ring-1 focus:ring-indigo-600 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">আবেদনের লিঙ্ক (https:// বা /)</label>
+                          <input
+                            type="url"
+                            value={typeof selectedBlock.content === 'object' && selectedBlock.content ? (selectedBlock.content.url || '') : ''}
+                            onChange={(e) =>
+                              handleUpdateBlockContent(selectedBlock.id, {
+                                ...(typeof selectedBlock.content === 'object' && selectedBlock.content ? selectedBlock.content : {}),
+                                url: e.target.value,
+                              })
+                            }
+                            placeholder="https://example.gov.bd"
+                            className="w-full p-2 rounded-lg border border-slate-200 text-xs font-mono focus:ring-1 focus:ring-indigo-600 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    ) : selectedBlock.type === 'numbered_list' || selectedBlock.type === 'bullet_list' ? (
+                      <div>
+                        <label className="font-bold text-slate-700 block mb-1">তালিকার আইটেম (প্রতি লাইনে একটি)</label>
+                        <textarea
+                          rows={6}
+                          value={Array.isArray(selectedBlock.content) ? selectedBlock.content.join('\n') : ''}
+                          onChange={(e) =>
+                            handleUpdateBlockContent(
+                              selectedBlock.id,
+                              e.target.value.split('\n')
+                            )
+                          }
+                          className="w-full p-2.5 rounded-lg border border-slate-200 font-sans text-xs focus:ring-1 focus:ring-indigo-600 focus:outline-none"
+                        />
+                      </div>
+                    ) : selectedBlock.type === 'faq_accordion' && Array.isArray(selectedBlock.content) ? (
+                      <div className="space-y-2.5">
+                        <label className="font-bold text-slate-700 block">প্রশ্ন ও উত্তর (FAQ)</label>
+                        {selectedBlock.content.map((faq: any, idx: number) => (
+                          <div key={idx} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 space-y-1.5">
+                            <input
+                              type="text"
+                              value={faq?.question || ''}
+                              placeholder="প্রশ্ন"
+                              onChange={(e) => {
+                                const next = [...selectedBlock.content];
+                                next[idx] = { ...next[idx], question: e.target.value };
+                                handleUpdateBlockContent(selectedBlock.id, next);
+                              }}
+                              className="w-full p-1.5 rounded border border-slate-200 bg-white text-xs font-bold"
+                            />
+                            <textarea
+                              rows={2}
+                              value={faq?.answer || ''}
+                              placeholder="উত্তর"
+                              onChange={(e) => {
+                                const next = [...selectedBlock.content];
+                                next[idx] = { ...next[idx], answer: e.target.value };
+                                handleUpdateBlockContent(selectedBlock.id, next);
+                              }}
+                              className="w-full p-1.5 rounded border border-slate-200 bg-white text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = selectedBlock.content.filter((_: any, i: number) => i !== idx);
+                                handleUpdateBlockContent(selectedBlock.id, next);
+                              }}
+                              className="text-[10px] font-bold text-rose-600 hover:underline"
+                            >
+                              মুছে ফেলুন
+                            </button>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateBlockContent(selectedBlock.id, [
+                              ...selectedBlock.content,
+                              { question: 'নতুন প্রশ্ন?', answer: 'উত্তর লিখুন...' },
+                            ])
+                          }
+                          className="w-full py-1.5 rounded-lg border border-dashed border-slate-300 text-slate-600 font-bold hover:bg-slate-50"
+                        >
+                          + নতুন FAQ যোগ করুন
+                        </button>
+                      </div>
+                    ) : selectedBlock.type === 'job_info_table' && Array.isArray(selectedBlock.content) ? (
+                      <div className="space-y-2">
+                        <label className="font-bold text-slate-700 block">টেবিল সারি সম্পাদনা</label>
+                        {selectedBlock.content.map((row: any, idx: number) => (
+                          <div key={idx} className="grid grid-cols-2 gap-1.5 items-center">
+                            <input
+                              type="text"
+                              value={Array.isArray(row) ? (row[0] || '') : (row?.label || '')}
+                              placeholder="শিরোনাম"
+                              onChange={(e) => {
+                                const next = [...selectedBlock.content];
+                                next[idx] = Array.isArray(row)
+                                  ? [e.target.value, row[1] || '']
+                                  : { ...row, label: e.target.value };
+                                handleUpdateBlockContent(selectedBlock.id, next);
+                              }}
+                              className="p-1.5 rounded border border-slate-200 text-xs"
+                            />
+                            <div className="flex gap-1">
+                              <input
+                                type="text"
+                                value={Array.isArray(row) ? (row[1] || '') : (row?.value || '')}
+                                placeholder="মান"
+                                onChange={(e) => {
+                                  const next = [...selectedBlock.content];
+                                  next[idx] = Array.isArray(row)
+                                    ? [row[0] || '', e.target.value]
+                                    : { ...row, value: e.target.value };
+                                  handleUpdateBlockContent(selectedBlock.id, next);
+                                }}
+                                className="w-full p-1.5 rounded border border-slate-200 text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = selectedBlock.content.filter((_: any, i: number) => i !== idx);
+                                  handleUpdateBlockContent(selectedBlock.id, next);
+                                }}
+                                className="px-1.5 text-rose-500 hover:text-rose-700"
+                                title="সারি মুছুন"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateBlockContent(selectedBlock.id, [
+                              ...selectedBlock.content,
+                              { label: 'নতুন ক্ষেত্র', value: 'মান' },
+                            ])
+                          }
+                          className="w-full py-1.5 rounded-lg border border-dashed border-slate-300 text-slate-600 font-bold hover:bg-slate-50"
+                        >
+                          + নতুন সারি যোগ করুন
+                        </button>
+                      </div>
+                    ) : typeof selectedBlock.content === 'string' ? (
+                      <div>
+                        <label className="font-bold text-slate-700 block mb-1">ব্লক কন্টেন্ট সম্পাদনা</label>
+                        <textarea
+                          rows={6}
+                          value={selectedBlock.content}
+                          onChange={(e) => handleUpdateBlockContent(selectedBlock.id, e.target.value)}
+                          className="w-full p-2.5 rounded-lg border border-slate-200 font-sans text-xs focus:ring-1 focus:ring-indigo-600 focus:outline-none"
+                        />
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 space-y-1">
+                        <p className="font-bold text-[11px]">কাঠামোগত ব্লক ডাটা</p>
+                        <pre className="text-[10px] font-mono overflow-x-auto max-h-40 whitespace-pre-wrap">
+                          {JSON.stringify(selectedBlock.content, null, 2)}
+                        </pre>
+                      </div>
+                    )}
 
                     <button
                       onClick={() => handleDeleteBlock(selectedBlock.id)}
@@ -1140,28 +1324,12 @@ export default function JobContentStudio({ initialDraftId }: { initialDraftId?: 
 
                       {!isCurrent && (
                         <button
-                          onClick={async () => {
-                            if (!await showConfirm(`আপনি কি ভার্সন #${rev.versionNumber}-এ ফেরত যেতে চান?`)) return;
-                            try {
-                              const res = await fetch('/api/admin/content-studio/generate', {
-                                method: 'POST',
-                                headers: getAdminHeaders(),
-                                body: JSON.stringify({ id: selectedDraftId, draftId: selectedDraftId, revisionId: rev.id })
-                              });
-                              const data = await res.json();
-                              const nextState = data.state || data.draft;
-                              if (data.success && nextState) {
-                                setStudioState(nextState);
-                                setShowHistoryModal(false);
-                                showAlert(data.message || 'ভার্সন পুনরুদ্ধার হয়েছে');
-                              }
-                            } catch (e) {
-                              showAlert('পুনরুদ্ধার ব্যর্থ হয়েছে');
-                            }
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold border border-indigo-200 shrink-0"
+                          type="button"
+                          disabled
+                          title="সার্ভার-সাইড রিভিশন রিস্টোর API এখনো উপলব্ধ নয়"
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-400 font-bold border border-slate-200 shrink-0 cursor-not-allowed"
                         >
-                          পুনরুদ্ধার
+                          পুনরুদ্ধার অনুপলব্ধ
                         </button>
                       )}
                     </div>
@@ -1248,10 +1416,9 @@ export default function JobContentStudio({ initialDraftId }: { initialDraftId?: 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">আবেদনের শেষ তারিখ</label>
                 <input
-                  type="text"
+                  type="date"
                   value={newPostDeadline}
                   onChange={(e) => setNewPostDeadline(e.target.value)}
-                  placeholder="যেমন: ২০২৬-১২-৩১"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
