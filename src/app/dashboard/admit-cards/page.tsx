@@ -25,7 +25,7 @@ import {
   ChevronUp,
   ShieldAlert
 } from 'lucide-react';
-import { storage } from '@/lib/store';
+import { storage, parseFlexibleDate } from '@/lib/store';
 import { fetchWithAuth } from '@/lib/axios';
 import { ApplicationRequest } from '@/types';
 
@@ -193,8 +193,10 @@ export default function AdmitCardsPage() {
             const st = String(item.status || '').toLowerCase();
             const isCompleted = st === 'completed' || st === 'admit_issued' || st === 'fee_paid' || st === 'submitted';
             const displayTitle = item.jobTitle || (item as any).job?.title || (item as any).job?.titleBn || 'সরকারি চাকরির আবেদন';
-            const userId = (item as any).teletalkUserId || item.teleTalkUserId || item.teleTalkTrackingId || item.id;
+            const userId = (item as any).teletalkUserId || item.teleTalkUserId || item.teleTalkTrackingId || '';
             const password = item.teleTalkPassword || 'SMS-এ প্রেরিত';
+            const submittedDateObj = parseFlexibleDate(item.submittedAt || item.date);
+            const examDateObj = parseFlexibleDate((item as any).examDate || (item as any).job?.examDate);
             const rollNumber = (item as any).rollNumber || (item as any).teletalkRollNumber || (item as any).rollNo || (item as any).roll || '';
             const pdfUrl = item.applicantCopyPdfUrl
               ? (item.applicantCopyPdfUrl.startsWith('http') || item.applicantCopyPdfUrl.startsWith('/api/')
@@ -225,7 +227,7 @@ export default function AdmitCardsPage() {
                     </span>
 
                     <span className="text-[11px] text-slate-500">
-                      তারিখ: {new Date(item.submittedAt || item.date || Date.now()).toLocaleDateString('bn-BD')}
+                      তারিখ: {submittedDateObj ? submittedDateObj.toLocaleDateString('bn-BD') : '—'}
                     </span>
                   </div>
 
@@ -269,21 +271,25 @@ export default function AdmitCardsPage() {
                     </div>
                     {/* User ID Box */}
                     <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl text-xs font-mono">
-                      <span className="text-[10px] text-slate-400 font-sans font-bold uppercase">ইউজার আইডি:</span>
-                      <strong className="text-slate-800 font-bold">{userId}</strong>
-                      <button
-                        data-testid="copy-user-id-btn"
-                        type="button"
-                        onClick={() => handleCopy(userId, `uid-${item.id}`)}
-                        className="text-slate-400 hover:text-slate-950 transition-colors p-1 rounded-md hover:bg-slate-200/60"
-                        title="ইউজার আইডি কপি করুন"
-                      >
-                        {copiedField === `uid-${item.id}` ? (
-                          <Check className="w-3.5 h-3.5 text-slate-700" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
+                      <span className="text-[10px] text-slate-400 font-sans font-bold uppercase">
+                        {userId ? 'ইউজার আইডি:' : 'আবেদন নং:'}
+                      </span>
+                      <strong className="text-slate-800 font-bold">{userId || 'অপেক্ষমান'}</strong>
+                      {userId && (
+                        <button
+                          data-testid="copy-user-id-btn"
+                          type="button"
+                          onClick={() => handleCopy(userId, `uid-${item.id}`)}
+                          className="text-slate-400 hover:text-slate-950 transition-colors p-1 rounded-md hover:bg-slate-200/60"
+                          title="ইউজার আইডি কপি করুন"
+                        >
+                          {copiedField === `uid-${item.id}` ? (
+                            <Check className="w-3.5 h-3.5 text-slate-700" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
                     </div>
 
                     {/* Password Box */}
@@ -311,7 +317,12 @@ export default function AdmitCardsPage() {
                   <div className="text-xs text-slate-600 flex flex-wrap items-center gap-4 pt-0.5">
                     <span className="flex items-center gap-1.5 font-medium">
                       <Calendar className="w-3.5 h-3.5 text-slate-800" />
-                      <span>পরীক্ষার তারিখ: {isCompleted ? 'এসএমএসে জানানো হবে (আসন্ন)' : 'আবেদন যাচাই চলছে'}</span>
+                      <span>
+                        পরীক্ষার তারিখ:{' '}
+                        {examDateObj
+                          ? examDateObj.toLocaleDateString('bn-BD')
+                          : 'এখনো প্রকাশিত হয়নি'}
+                      </span>
                     </span>
                     <span className="flex items-center gap-1.5 font-medium">
                       <MapPin className="w-3.5 h-3.5 text-slate-400" />
