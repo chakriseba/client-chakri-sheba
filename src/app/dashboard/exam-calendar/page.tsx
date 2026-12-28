@@ -21,7 +21,7 @@ import {
   ExternalLink,
   ChevronLeft
 } from 'lucide-react';
-import { storage } from '@/lib/store';
+import { storage, parseFlexibleDate } from '@/lib/store';
 import { fetchWithAuth } from '@/lib/axios';
 import { toBanglaNumber } from '@/lib/utils';
 import { ApplicationRequest, JobCircular } from '@/types';
@@ -120,15 +120,7 @@ export default function ExamCalendarPage() {
 
   const parseLocalDate = (input: any): Date | null => {
     if (input instanceof Date) return isNaN(input.getTime()) ? null : input;
-    if (typeof input === 'string') {
-      const m = input.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      if (m) {
-        const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-        return isNaN(d.getTime()) ? null : d;
-      }
-      const d = new Date(input);
-      return isNaN(d.getTime()) ? null : d;
-    }
+    if (typeof input === 'string') return parseFlexibleDate(input);
     if (typeof input === 'number') {
       const d = new Date(input);
       return isNaN(d.getTime()) ? null : d;
@@ -546,11 +538,15 @@ export default function ExamCalendarPage() {
                           <Clock className="w-3.5 h-3.5 text-slate-800" />
                           <span>{ev.time}</span>
                         </span>
-                        <span>•</span>
-                        <span className="flex items-center gap-1 text-slate-700 font-medium">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{ev.center}</span>
-                        </span>
+                        {ev.center && (
+                          <>
+                            <span>•</span>
+                            <span className="flex items-center gap-1 text-slate-700 font-medium">
+                              <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                              <span>{ev.center}</span>
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
