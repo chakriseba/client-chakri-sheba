@@ -28,7 +28,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     CentralDeadlineEngine.evaluateDeadline(job).isClosed ||
     (job as any).status === 'EXPIRED' || 
     (job as any).status === 'CLOSED' ||
-    (job.deadline && (job.deadline.includes('সমাপ্ত') || job.deadline.includes('শেষ')))
+    (job.deadline && /(সমাপ্ত|সময়\s*শেষ|সময়\s*শেষ|মেয়াদ\s*শেষ|মেয়াদ\s*শেষ|বন্ধ\s*হয়ে|বন্ধ\s*হয়ে|expired|closed)/i.test(job.deadline))
   );
 
   return {
