@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Input } from '@/components/ui/Input';
 import { CandidateProfile } from '@/types';
@@ -32,6 +32,15 @@ export default function ProfileQuotaTab({
   syncProfileToServer,
 }: ProfileQuotaTabProps) {
   const [quotaVaultWarning, setQuotaVaultWarning] = useState<string | null>(null);
+  const savedCustomQuotaName = String(
+    (profile as any).careerPreferences?.customQuotaName || (profile as any).customQuotaName || ''
+  );
+
+  useEffect(() => {
+    if (savedCustomQuotaName && !customQuotaTitle) {
+      setCustomQuotaTitle(savedCustomQuotaName);
+    }
+  }, [savedCustomQuotaName]);
 
   return (
     <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-5">
@@ -118,10 +127,13 @@ export default function ProfileQuotaTab({
             type="radio"
             name="quota"
             checked={(profile.quota as any) === 'orphan'}
-            onChange={() => {
+            onChange={async () => {
               setCustomQuotaMode(false);
               const u = { ...profile, quota: 'orphan' as any };
-              syncProfileToServer(u);
+              const ok = await syncProfileToServer(u);
+              if (ok) {
+                toast.fire({ icon: 'success', title: 'কোটা তথ্য সংরক্ষিত হয়েছে!' });
+              }
             }}
             className="accent-slate-800 text-slate-800"
           />
@@ -136,7 +148,7 @@ export default function ProfileQuotaTab({
             type="radio"
             name="quota"
             checked={(profile.quota as any) === 'departmental'}
-            onChange={() => {
+            onChange={async () => {
               const docs = candidateDocuments?.length ? candidateDocuments : storage.getDocuments();
               const hasNoc =
                 docs.some((d: any) => ['noc_certificate', 'noc', 'departmental_noc'].includes(String(d?.type || '').toLowerCase())) ||
@@ -153,7 +165,10 @@ export default function ProfileQuotaTab({
               setQuotaVaultWarning(null);
               setCustomQuotaMode(false);
               const u = { ...profile, quota: 'departmental' as any };
-              syncProfileToServer(u);
+              const ok = await syncProfileToServer(u);
+              if (ok) {
+                toast.fire({ icon: 'success', title: 'কোটা তথ্য সংরক্ষিত হয়েছে!' });
+              }
             }}
             className="accent-slate-800 text-slate-800 mt-0.5 shrink-0"
           />
@@ -187,10 +202,13 @@ export default function ProfileQuotaTab({
             type="radio"
             name="quota"
             checked={(profile.quota as any) === 'ward'}
-            onChange={() => {
+            onChange={async () => {
               setCustomQuotaMode(false);
               const u = { ...profile, quota: 'ward' as any };
-              syncProfileToServer(u);
+              const ok = await syncProfileToServer(u);
+              if (ok) {
+                toast.fire({ icon: 'success', title: 'কোটা তথ্য সংরক্ষিত হয়েছে!' });
+              }
             }}
             className="accent-slate-800 text-slate-800"
           />
@@ -205,10 +223,16 @@ export default function ProfileQuotaTab({
             type="radio"
             name="quota"
             checked={customQuotaMode || (profile.quota as any) === 'custom'}
-            onChange={() => {
+            onChange={async () => {
               setCustomQuotaMode(true);
+              if (savedCustomQuotaName && !customQuotaTitle) {
+                setCustomQuotaTitle(savedCustomQuotaName);
+              }
               const u = { ...profile, quota: 'custom' as any };
-              syncProfileToServer(u);
+              const ok = await syncProfileToServer(u);
+              if (ok) {
+                toast.fire({ icon: 'success', title: 'কাস্টম কোটা নির্বাচন সংরক্ষিত হয়েছে!' });
+              }
             }}
             className="accent-slate-800 text-slate-800"
           />
@@ -219,12 +243,13 @@ export default function ProfileQuotaTab({
               <div className="mt-2">
                 <Input
                   type="text"
-                  value={customQuotaTitle || (profile as any).careerPreferences?.customQuotaName || (profile as any).customQuotaName || ''}
+                  value={customQuotaTitle}
                   onChange={(e) => {
                     setCustomQuotaTitle(e.target.value);
                   }}
                   onBlur={async () => {
                     const val = customQuotaTitle.trim();
+                    if (val === savedCustomQuotaName.trim()) return;
                     const u: any = {
                       ...profile,
                       quota: 'custom',
