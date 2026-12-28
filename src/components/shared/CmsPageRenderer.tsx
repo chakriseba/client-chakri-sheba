@@ -35,6 +35,25 @@ function safeLink(value: unknown): string {
   return typeof value === 'string' && /^(\/(?!\/)|https?:\/\/|#)/i.test(value) ? value : '/jobs';
 }
 
+function sanitizeCmsHtml(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<(object|embed|applet|base|meta|link)[^>]*>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+}
+
+function sanitizeCmsCss(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/<\/style/gi, '')
+    .replace(/@import\b[^;]*;?/gi, '')
+    .replace(/expression\s*\([^)]*\)/gi, '')
+    .replace(/javascript\s*:/gi, '');
+}
+
 export default function CmsPageRenderer({ page, fallbackContent, initialJobs = [] }: CmsPageRendererProps) {
   const sections = (page.sections || []).filter(s => s.isVisible !== false);
   const [jobs, setJobs] = useState<JobCircular[]>(initialJobs);
@@ -488,7 +507,7 @@ export function SectionBlock({ section, initialJobs = [] }: { section: PageSecti
             {content.bodyHtml ? (
               <div 
                 className="prose prose-slate max-w-none text-sm sm:text-base leading-relaxed pl-4 pt-2"
-                dangerouslySetInnerHTML={{ __html: content.bodyHtml }}
+                dangerouslySetInnerHTML={{ __html: sanitizeCmsHtml(content.bodyHtml) }}
               />
             ) : bodyContent ? (
               <p className="text-sm sm:text-base opacity-90 leading-relaxed pl-4 pt-2 whitespace-pre-line">
@@ -635,7 +654,7 @@ export function SectionBlock({ section, initialJobs = [] }: { section: PageSecti
           {content.bodyHtml && (
             <div
               className="prose prose-slate max-w-none"
-              dangerouslySetInnerHTML={{ __html: content.bodyHtml }}
+              dangerouslySetInnerHTML={{ __html: sanitizeCmsHtml(content.bodyHtml) }}
             />
           )}
         </div>
@@ -652,7 +671,7 @@ export function SectionBlock({ section, initialJobs = [] }: { section: PageSecti
   return (
     <div id={section.id} className={responsiveClass || undefined}>
       {content.customCss && (
-        <style dangerouslySetInnerHTML={{ __html: `#${section.id} { ${content.customCss} }` }} />
+        <style dangerouslySetInnerHTML={{ __html: `#${String(section.id || '').replace(/[^a-zA-Z0-9_-]/g, '')} { ${sanitizeCmsCss(content.customCss)} }` }} />
       )}
       {rendered}
     </div>
