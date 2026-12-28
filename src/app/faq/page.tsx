@@ -29,14 +29,7 @@ interface FaqItem {
   a: string;
 }
 
-export default function FaqPage() {
-  const { data: settings } = usePlatformSettings();
-  const contacts = getPlatformContacts(settings);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [openFaqId, setOpenFaqId] = useState<string | null>('app-1');
-
-  const faqs: FaqItem[] = [
+const FAQS: FaqItem[] = [
     // 1. Application & Eligibility
     {
       id: 'app-1',
@@ -165,19 +158,27 @@ export default function FaqPage() {
       q: 'অ্যাকাউন্ট ডিলিট বা ডকুমেন্ট স্থায়ীভাবে মুছে ফেলতে চাইলে কী করব?',
       a: 'আপনার প্রোফাইল অথবা ভল্ট থেকে যেকোনো নথি আপনি যেকোনো সময় মুছে ফেলতে পারবেন। সম্পূর্ণ একাউন্ট অপসারণের জন্য আমাদের /contact পেইজ থেকে হেল্পডেস্কে অনুরোধ পাঠালে ২৪ ঘণ্টার মধ্যে স্থায়ীভাবে তথ্য মুছে দেওয়া হয়।'
     }
-  ];
+];
 
-  const categories = [
-    { id: 'all', label: 'সকল প্রশ্ন', icon: HelpCircle },
-    { id: 'application', label: 'আবেদন ও যোগ্যতা', icon: FileText },
-    { id: 'payment', label: 'ফি ও ওয়ালেট পেমেন্ট', icon: CreditCard },
-    { id: 'admit_card', label: 'প্রবেশপত্র ও পরীক্ষা', icon: CheckCircle2 },
-    { id: 'alerts', label: 'নোটিফিকেশন ও অ্যালার্ট', icon: Bell },
-    { id: 'vault_security', label: 'ভল্ট ও ডেটা নিরাপত্তা', icon: ShieldCheck },
-  ];
+const FAQ_CATEGORIES = [
+  { id: 'all', label: 'সকল প্রশ্ন', icon: HelpCircle },
+  { id: 'application', label: 'আবেদন ও যোগ্যতা', icon: FileText },
+  { id: 'payment', label: 'ফি ও ওয়ালেট পেমেন্ট', icon: CreditCard },
+  { id: 'admit_card', label: 'প্রবেশপত্র ও পরীক্ষা', icon: CheckCircle2 },
+  { id: 'alerts', label: 'নোটিফিকেশন ও অ্যালার্ট', icon: Bell },
+  { id: 'vault_security', label: 'ভল্ট ও ডেটা নিরাপত্তা', icon: ShieldCheck },
+];
+
+export default function FaqPage() {
+  const { data: settings } = usePlatformSettings();
+  const contacts = getPlatformContacts(settings);
+  const waDigits = String(contacts.whatsappNumber || '').replace(/\D/g, '');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [openFaqId, setOpenFaqId] = useState<string | null>('app-1');
 
   const filteredFaqs = useMemo(() => {
-    return faqs.filter(f => {
+    return FAQS.filter(f => {
       const matchesCategory = selectedCategory === 'all' || f.category === selectedCategory;
       if (!matchesCategory) return false;
 
@@ -185,13 +186,13 @@ export default function FaqPage() {
       const q = searchQuery.toLowerCase();
       return f.q.toLowerCase().includes(q) || f.a.toLowerCase().includes(q) || f.categoryLabel.toLowerCase().includes(q);
     });
-  }, [faqs, selectedCategory, searchQuery]);
+  }, [selectedCategory, searchQuery]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 pb-16">
       
       {/* 1. Breadcrumbs */}
-      <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
           <Link href="/" className="hover:text-emerald-700 transition-colors">হোম</Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
@@ -199,7 +200,7 @@ export default function FaqPage() {
         </div>
       </div>
 
-      <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         
         {/* 2. Header & Search Banner */}
         <div className="bg-white rounded-3xl border border-slate-200 p-8 sm:p-12 shadow-xs text-center space-y-5">
@@ -234,7 +235,7 @@ export default function FaqPage() {
 
         {/* 3. Category Filter Tabs */}
         <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-          {categories.map((c) => {
+          {FAQ_CATEGORIES.map((c) => {
             const Icon = c.icon;
             const isSelected = selectedCategory === c.id;
             return (
@@ -331,9 +332,9 @@ export default function FaqPage() {
               <Send className="w-4 h-4" />
               <span>হেল্পডেস্কে টিকিট খুলুন</span>
             </Link>
-            {contacts.whatsappNumber && (
+            {waDigits.length >= 10 && (
               <a
-                href={`https://wa.me/${contacts.whatsappNumber}`}
+                href={`https://wa.me/${waDigits}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-6 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm rounded-xl transition-all flex items-center gap-2"
