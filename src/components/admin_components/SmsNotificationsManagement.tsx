@@ -3,7 +3,7 @@
 
 import { showAlert } from '@/lib/sweetalert';
 import React, { useState, useEffect } from 'react';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { CustomSelect } from '@/components/ui/Select';
 import { toBanglaNumber } from '@/lib/utils';
 import { 
@@ -31,8 +31,6 @@ import {
 interface SmsNotificationsManagementProps {
   activeTab?: string;
   onTabChange?: (tab: string) => void;
-  candidates?: any[];
-  applications?: any[];
 }
 
 interface SmsLog {
@@ -51,9 +49,6 @@ const INITIAL_LOGS: SmsLog[] = [];
 
 export default function SmsNotificationsManagement({
   activeTab = 'sms-status',
-  onTabChange,
-  candidates = [],
-  applications = []
 }: SmsNotificationsManagementProps) {
   // Navigation tabs
   const [currentSubTab, setCurrentSubTab] = useState<'sms-status' | 'notifications' | 'templates-delivery'>(
@@ -68,18 +63,14 @@ export default function SmsNotificationsManagement({
     }
   }, [activeTab]);
 
-  const handleSubTabSwitch = (tab: 'sms-status' | 'notifications' | 'templates-delivery') => {
-    setCurrentSubTab(tab);
-    if (onTabChange) onTabChange(tab);
-  };
-
   // SMS Tester State
-  const [recipientNumber, setRecipientNumber] = useState('01774366643');
+  const [recipientNumber, setRecipientNumber] = useState('');
   const [selectedTemplate, setSelectedTemplate] = useState('custom');
   const [messageBody, setMessageBody] = useState('চাকরি সেবা টেস্ট বার্তা: আপনার টেলিটক অনলাইন আবেদন ইঞ্জিন সফলভাবে কার্যকর রয়েছে।');
   const [selectedGateway, setSelectedGateway] = useState<'Greenweb BD' | 'Teletalk SMS' | 'SSL Wireless'>('Teletalk SMS');
   const [isSending, setIsSending] = useState(false);
   const [sendSuccessMessage, setSendSuccessMessage] = useState<string | null>(null);
+  const [smsError, setSmsError] = useState<string | null>(null);
 
   // Logs state
   const [smsLogs, setSmsLogs] = useState<SmsLog[]>(INITIAL_LOGS);
@@ -87,7 +78,7 @@ export default function SmsNotificationsManagement({
   const [logStatusFilter, setLogStatusFilter] = useState<'all' | 'delivered' | 'pending' | 'failed'>('all');
 
   useEffect(() => {
-    fetch('/api/admin/settings', { headers: getAdminHeaders() })
+    fetchAdmin('/api/admin/settings')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         const gw = data?.settings?.operational?.defaultSmsGateway;
@@ -103,23 +94,29 @@ export default function SmsNotificationsManagement({
   }, []);
 
   const handleSelectGateway = async (gw: 'Greenweb BD' | 'Teletalk SMS' | 'SSL Wireless') => {
+    const prevGw = selectedGateway;
     setSelectedGateway(gw);
+    setSmsError(null);
     try {
-      await fetch('/api/admin/settings', {
+      const res = await fetchAdmin('/api/admin/settings', {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ operational: { defaultSmsGateway: gw } }),
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setSelectedGateway(prevGw);
+        setSmsError(errData.error || errData.message || 'গেটওয়ে পরিবর্তন সংরক্ষণ করা যায়নি।');
+      }
     } catch {
-      // keep optimistic UI selection
+      setSelectedGateway(prevGw);
+      setSmsError('নেটওয়ার্ক ত্রুটি, গেটওয়ে পরিবর্তন সংরক্ষণ করা যায়নি।');
     }
   };
 
   const handleSaveTemplates = async () => {
     try {
-      const res = await fetch('/api/admin/settings', {
+      const res = await fetchAdmin('/api/admin/settings', {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ operational: { smsTemplates: templates } }),
       });
       if (res.ok) {
@@ -142,10 +139,11 @@ export default function SmsNotificationsManagement({
       .replace(/\{AMOUNT\}/g, '১৬০')
       .replace(/\{TRXID\}/g, 'BLK8942A9')
       .replace(/\{ROLL\}/g, '809214')
-      .replace(/\{EXAM_DATE\}/g, '১৫ মে ২০২৬');
+      .replace(/\{EXAM_DATE\}/g, '১৫ মে ২০২৬')
+      .replace(/\{CENTER\}/g, 'ঢাকা কলেজ কেন্দ্র');
 
-  useEffect(() => {
-    fetch('/api/admin/notifications/deliveries', { headers: getAdminHeaders() })
+  const loadDeliveryLogs = () => {
+    fetchAdmin('/api/admin/notifications/deliveries')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.success && Array.isArray(data.deliveries)) {
@@ -158,12 +156,16 @@ export default function SmsNotificationsManagement({
             gateway: d.metadata?.provider === 'configured_sms_gateway' ? 'Greenweb BD' : 'Teletalk SMS',
             status: d.status === 'failed' ? 'failed' : d.status === 'logged_in_app' ? 'pending' : 'delivered',
             timestamp: d.createdAt ? new Date(d.createdAt).toLocaleString('bn-BD') : 'সাম্প্রতিক',
-            cost: d.channel === 'sms' && d.status === 'sent' ? 0.4 : 0,
+            cost: d.channel === 'sms' && d.status === 'sent' ? Number(d.metadata?.cost ?? 0) : 0,
           }));
           setSmsLogs(mapped);
         }
       })
       .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadDeliveryLogs();
   }, []);
 
   // Broadcast Notification State
@@ -243,33 +245,47 @@ export default function SmsNotificationsManagement({
     setSendSuccessMessage(null);
 
     try {
-      const res = await fetch('/api/admin/notifications/send', {
+      const res = await fetchAdmin('/api/admin/notifications/send', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           recipientPhone: recipientNumber.trim(),
           message: messageBody.trim(),
           channel: 'sms'
         })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        const backendStatus = String(data.status || data.deliveryStatus || '').toLowerCase();
+        const mappedStatus: SmsLog['status'] =
+          backendStatus === 'failed'
+            ? 'failed'
+            : backendStatus === 'logged_in_app' || backendStatus === 'queued' || backendStatus === 'pending'
+            ? 'pending'
+            : backendStatus === 'sent' || backendStatus === 'delivered'
+            ? 'delivered'
+            : 'pending';
         const newLog: SmsLog = {
-          id: data.deliveryId || `SMS-${Math.floor(1000 + Math.random() * 9000)}`,
-          recipient: recipientNumber,
-          name: 'টেস্ট প্রাপক / ইউজার',
-          message: messageBody,
+          id: data.deliveryId || `SMS-${Date.now().toString().slice(-6)}`,
+          recipient: recipientNumber.trim(),
+          name: 'টেস্ট প্রাপক',
+          message: messageBody.trim(),
           template: selectedTemplate === 'custom' ? 'কাস্টম বার্তা' : 'সিস্টেম টেমপ্লেট',
           gateway: selectedGateway,
-          status: 'delivered',
+          status: mappedStatus,
           timestamp: 'এইমাত্র',
-          cost: 0.40
+          cost: Number(data.cost ?? 0)
         };
-        setSmsLogs([newLog, ...smsLogs]);
-        setSendSuccessMessage(`সফলভাবে ${selectedGateway} এর মাধ্যমে ${recipientNumber} নম্বরে এসএমএস প্রেরিত হয়েছে!`);
+        setSmsLogs((prev) => [newLog, ...prev]);
+        setSendSuccessMessage(
+          mappedStatus === 'delivered'
+            ? `${selectedGateway} এর মাধ্যমে ${recipientNumber} নম্বরে এসএমএস প্রেরিত হয়েছে!`
+            : mappedStatus === 'failed'
+            ? `এসএমএস প্রেরণ ব্যর্থ হয়েছে (${recipientNumber})। গেটওয়ে কনফিগারেশন যাচাই করুন।`
+            : `এসএমএস লগ সংরক্ষিত হয়েছে (${data.status || 'in-app'})।`
+        );
         setTimeout(() => setSendSuccessMessage(null), 4000);
       } else {
-        showAlert(data.error || 'এসএমএস প্রেরণ ব্যর্থ');
+        showAlert(data.error || data.message || 'এসএমএস প্রেরণ ব্যর্থ');
       }
     } catch {
       showAlert('সার্ভার এরর');
@@ -285,21 +301,20 @@ export default function SmsNotificationsManagement({
     setBroadcastSuccess(null);
 
     try {
-      const res = await fetch('/api/admin/notifications/send', {
+      const res = await fetchAdmin('/api/admin/notifications/send', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           title: broadcastTitle.trim(),
           message: broadcastBody.trim(),
           targetAudience: broadcastTarget
         })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setBroadcastSuccess(data.message || 'নোটিফিকেশন সফলভাবে প্রেরিত হয়েছে!');
         setTimeout(() => setBroadcastSuccess(null), 4500);
       } else {
-        showAlert(data.error || 'ব্রডকাস্ট প্রেরণ ব্যর্থ');
+        showAlert(data.error || data.message || 'ব্রডকাস্ট প্রেরণ ব্যর্থ');
       }
     } catch {
       showAlert('সার্ভার এরর');
@@ -322,6 +337,12 @@ export default function SmsNotificationsManagement({
       {/* SUBTAB 1: SMS GATEWAY STATUS & LIVE DISPATCHER */}
       {currentSubTab === 'sms-status' && (
         <div className="space-y-6">
+          {smsError && (
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-800 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{smsError}</span>
+            </div>
+          )}
           {/* Top 4 KPI Metrics */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex items-center gap-3">
@@ -357,7 +378,7 @@ export default function SmsNotificationsManagement({
                 <h3 className="text-xl font-black text-emerald-700">
                   {smsLogs.length > 0
                     ? `${toBanglaNumber(Math.round((smsLogs.filter((d) => d.status === 'delivered').length / smsLogs.length) * 100))}%`
-                    : '১০০%'}
+                    : '—'}
                 </h3>
                 <p className="text-[11px] font-semibold text-slate-500">রিয়েল-টাইম স্ট্যাটাস</p>
               </div>
@@ -370,8 +391,8 @@ export default function SmsNotificationsManagement({
               <div>
                 <p className="text-[11px] font-bold text-slate-500 uppercase">ডিফল্ট গেটওয়ে</p>
                 <h3 className="text-base font-black text-slate-900 truncate">{selectedGateway}</h3>
-                <span className="inline-block mt-0.5 px-2 py-0.2 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                  সক্রিয় সংযোগ
+                <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                  নির্বাচিত
                 </span>
               </div>
             </div>
@@ -398,8 +419,8 @@ export default function SmsNotificationsManagement({
                 টেলিটক রিক্রুটমেন্ট ও ওটিপি প্রেরণের জন্য ডেডিকেটেড সরাসরি বিটিআরসি অ্যাপ্রুভড গেটওয়ে।
               </p>
               <div className="text-[11px] text-slate-500 space-y-1 mb-3 bg-white/70 p-2.5 rounded-xl border border-slate-200/60 font-mono">
-                <div>এপিআই পিং: ১৮ms (অপটিমাল)</div>
-                <div>মাস্কিং নাম: CHAKRI SEBA</div>
+                <div>স্ট্যাটাস: গেটওয়ে কনফিগারেশন সার্ভার (.env) নির্ভর</div>
+                <div>চ্যানেল: Teletalk SMS রুট</div>
               </div>
               <button
                 type="button"
@@ -433,8 +454,8 @@ export default function SmsNotificationsManagement({
                 উচ্চ ট্রাফিকের সময় স্বয়ংক্রিয় ব্যাকআপ ট্রানজেকশনাল এসএমএস প্রদানকারী রুট।
               </p>
               <div className="text-[11px] text-slate-500 space-y-1 mb-3 bg-white/70 p-2.5 rounded-xl border border-slate-200/60 font-mono">
-                <div>ব্যালেন্স: ১,২০০ ক্রেডিট</div>
-                <div>রেসপন্স টাইম: ৪৫ms</div>
+                <div>স্ট্যাটাস: গেটওয়ে কনফিগারেশন সার্ভার (.env) নির্ভর</div>
+                <div>চ্যানেল: Greenweb BD ব্যাকআপ রুট</div>
               </div>
               <button
                 type="button"
@@ -511,22 +532,13 @@ export default function SmsNotificationsManagement({
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   প্রাপকের মোবাইল নম্বর
                 </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={recipientNumber}
-                    onChange={(e) => setRecipientNumber(e.target.value)}
-                    placeholder="017XXXXXXXX"
-                    className="flex-1 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setRecipientNumber('01774366643')}
-                    className="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[11px] font-bold"
-                  >
-                    অ্যাডমিন নম্বর
-                  </button>
-                </div>
+                <input
+                  type="text"
+                  value={recipientNumber}
+                  onChange={(e) => setRecipientNumber(e.target.value)}
+                  placeholder="017XXXXXXXX"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
               </div>
 
               <div>
@@ -553,7 +565,12 @@ export default function SmsNotificationsManagement({
                   এসএমএস বার্তা
                 </label>
                 <span className="text-[11px] font-mono text-slate-500">
-                  {toBanglaNumber(messageBody.length)} অক্ষর | {toBanglaNumber(Math.ceil(messageBody.length / 160) || 1)} এসএমএস (বাংলা ইউনিকোড)
+                  {(() => {
+                    const isUnicode = /[^\x00-\x7F]/.test(messageBody);
+                    const unit = isUnicode ? 70 : 160;
+                    const segments = messageBody.length > 0 ? Math.ceil(messageBody.length / unit) : 0;
+                    return `${toBanglaNumber(messageBody.length)} অক্ষর | ${toBanglaNumber(segments)} এসএমএস (${isUnicode ? 'বাংলা ইউনিকোড, প্রতি ৭০' : 'GSM, প্রতি ১৬০'})`;
+                  })()}
                 </span>
               </div>
               <textarea
@@ -643,7 +660,13 @@ export default function SmsNotificationsManagement({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
-                  {filteredLogs.map((log) => (
+                  {filteredLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
+                        কোনো এসএমএস ডেলিভারি লগ পাওয়া যায়নি।
+                      </td>
+                    </tr>
+                  ) : filteredLogs.map((log) => (
                     <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-2.5 px-3 font-mono font-bold text-slate-900">{log.id}</td>
                       <td className="py-2.5 px-3">
@@ -880,7 +903,7 @@ export default function SmsNotificationsManagement({
                   ক্লিক করে ভেরিয়েবল যোগ করুন:
                 </label>
                 <div className="flex flex-wrap gap-1.5">
-                  {['{NAME}', '{JOB_TITLE}', '{TRACKING}', '{OTP}', '{AMOUNT}', '{TRXID}', '{ROLL}', '{EXAM_DATE}'].map(tag => (
+                  {['{NAME}', '{JOB_TITLE}', '{TRACKING}', '{OTP}', '{AMOUNT}', '{TRXID}', '{ROLL}', '{EXAM_DATE}', '{CENTER}'].map(tag => (
                     <button
                       key={tag}
                       type="button"
