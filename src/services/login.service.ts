@@ -31,10 +31,7 @@ export const loginService = {
 
   async adminLogin(payload: AdminLoginRequest): Promise<LoginResponse> {
     try {
-      const response = await authClient.post<LoginResponse>('/api/auth/login', {
-        ...payload,
-        role: 'admin',
-      });
+      const response = await authClient.post<LoginResponse>('/api/admin/auth/login', payload);
       return response.data;
     } catch (error) {
       return handleApiError(error);
