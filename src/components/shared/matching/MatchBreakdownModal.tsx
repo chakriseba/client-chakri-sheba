@@ -48,6 +48,8 @@ export default function MatchBreakdownModal({
   const expBreakdown = breakdown?.experience ?? { effectiveWeight: 0, score: 0, detailsBn: 'তথ্য নেই' };
   const locBreakdown = breakdown?.location ?? { effectiveWeight: 0, score: 0, detailsBn: 'তথ্য নেই' };
   const catBreakdown = breakdown?.category ?? { effectiveWeight: 0, score: 0, detailsBn: 'তথ্য নেই' };
+  const empTypeBreakdown = breakdown?.employmentType ?? { effectiveWeight: 0, score: 0, detailsBn: 'তথ্য নেই' };
+  const orgTypeBreakdown = breakdown?.organizationType ?? { effectiveWeight: 0, score: 0, detailsBn: 'তথ্য নেই' };
   const salBreakdown = breakdown?.salary ?? { effectiveWeight: 0, score: 0, detailsBn: 'তথ্য নেই' };
 
   const getScoreColor = (score: number) => {
@@ -250,6 +252,38 @@ export default function MatchBreakdownModal({
                 </div>
                 <p className="text-[11px] text-slate-500 font-medium break-words leading-relaxed">
                   {catBreakdown.detailsBn}
+                </p>
+              </div>
+
+              {/* Employment Type */}
+              <div className="p-3 rounded-2xl border border-slate-200/80 bg-slate-50/40 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                    <Briefcase className="w-4 h-4 text-indigo-600" /> চাকরির ধরন ({toBanglaNumber(empTypeBreakdown.effectiveWeight)}%)
+                  </span>
+                  <span className="text-xs font-bold text-slate-900">{toBanglaNumber(empTypeBreakdown.score)}%</span>
+                </div>
+                <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                  <div className={`h-full ${getProgressColor(empTypeBreakdown.score)}`} style={{ width: `${empTypeBreakdown.score}%` }}></div>
+                </div>
+                <p className="text-[11px] text-slate-500 font-medium break-words leading-relaxed">
+                  {empTypeBreakdown.detailsBn}
+                </p>
+              </div>
+
+              {/* Organization Type */}
+              <div className="p-3 rounded-2xl border border-slate-200/80 bg-slate-50/40 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                    <Building2 className="w-4 h-4 text-cyan-600" /> প্রতিষ্ঠানের ধরন ({toBanglaNumber(orgTypeBreakdown.effectiveWeight)}%)
+                  </span>
+                  <span className="text-xs font-bold text-slate-900">{toBanglaNumber(orgTypeBreakdown.score)}%</span>
+                </div>
+                <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                  <div className={`h-full ${getProgressColor(orgTypeBreakdown.score)}`} style={{ width: `${orgTypeBreakdown.score}%` }}></div>
+                </div>
+                <p className="text-[11px] text-slate-500 font-medium break-words leading-relaxed">
+                  {orgTypeBreakdown.detailsBn}
                 </p>
               </div>
 
