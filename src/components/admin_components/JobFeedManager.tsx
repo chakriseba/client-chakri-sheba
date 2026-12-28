@@ -27,10 +27,22 @@ import {
 } from 'lucide-react';
 import { FeedMetricsSummary, GlobalFeedConfig } from '@/types/feeds.types';
 import { JobCircular } from '@/types';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { CustomSelect } from '@/components/ui/Select';
 import FluidTabBar from './layout/FluidTabBar';
 import { toBn } from '@/lib/utils';
+
+const toBstDateInput = (value?: string | Date | null): string => {
+  if (!value) return '';
+  const d = typeof value === 'string' ? new Date(value) : value;
+  if (Number.isNaN(d.getTime())) return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '';
+  return new Date(d.getTime() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
+};
+
+const safeParseInt = (raw: string, fallback: number): number => {
+  const n = parseInt(raw, 10);
+  return Number.isNaN(n) ? fallback : n;
+};
 
 export default function JobFeedManager() {
   const [activeTab, setActiveTab] = useState<'metrics' | 'featured' | 'config' | 'preview' | 'audit'>('metrics');
@@ -48,24 +60,24 @@ export default function JobFeedManager() {
   const [selectedJobId, setSelectedJobId] = useState('');
   const [selectedPlacementTarget, setSelectedPlacementTarget] = useState<'homepage' | 'featured_page' | 'category' | 'all'>('homepage');
   const [priorityVal, setPriorityVal] = useState(50);
-  const [startDateVal, setStartDateVal] = useState(new Date().toISOString().split('T')[0]);
-  const [endDateVal, setEndDateVal] = useState(new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+  const [startDateVal, setStartDateVal] = useState(toBstDateInput(new Date()));
+  const [endDateVal, setEndDateVal] = useState(toBstDateInput(new Date(Date.now() + 15 * 24 * 60 * 60 * 1000)));
   const [adminNotesVal, setAdminNotesVal] = useState('');
 
   // Feed Preview states
   const [previewFeedType, setPreviewFeedType] = useState('latest');
   const [previewJobs, setPreviewJobs] = useState<any[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewDate, setPreviewDate] = useState(new Date().toISOString().split('T')[0]);
+  const [previewDate, setPreviewDate] = useState(toBstDateInput(new Date()));
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
       const [feedRes, featRes, jobsRes, auditRes] = await Promise.all([
-        fetch('/api/admin/job-feeds', { headers: getAdminHeaders() }),
-        fetch('/api/admin/featured-jobs', { headers: getAdminHeaders() }),
-        fetch('/api/admin/jobs?limit=500', { headers: getAdminHeaders() }),
-        fetch('/api/admin/audit-logs', { headers: getAdminHeaders() }).catch(() => null)
+        fetchAdmin('/api/admin/job-feeds'),
+        fetchAdmin('/api/admin/featured-jobs'),
+        fetchAdmin('/api/admin/jobs?limit=500'),
+        fetchAdmin('/api/admin/audit-logs').catch(() => null)
       ]);
 
       if (feedRes.ok) {
@@ -128,9 +140,8 @@ export default function JobFeedManager() {
 
   const handleRevalidate = async () => {
     try {
-      const res = await fetch('/api/admin/job-feeds/rebuild', {
+      const res = await fetchAdmin('/api/admin/job-feeds/rebuild', {
         method: 'POST',
-        headers: getAdminHeaders()
       });
       const data = await res.json();
       if (data.success) {
@@ -162,9 +173,8 @@ export default function JobFeedManager() {
       const endAtIso = endObj ? endObj.toISOString() : undefined;
 
       if (editingPlacement) {
-        const res = await fetch(`/api/admin/featured-jobs/${editingPlacement.id}`, {
+        const res = await fetchAdmin(`/api/admin/featured-jobs/${editingPlacement.id}`, {
           method: 'PATCH',
-          headers: getAdminHeaders(),
           body: JSON.stringify({
             placement: selectedPlacementTarget,
             priority: priorityVal,
@@ -180,9 +190,8 @@ export default function JobFeedManager() {
           showAlert(data.error || 'আপডেট ব্যর্থ হয়েছে');
         }
       } else {
-        const res = await fetch('/api/admin/featured-jobs', {
+        const res = await fetchAdmin('/api/admin/featured-jobs', {
           method: 'POST',
-          headers: getAdminHeaders(),
           body: JSON.stringify({
             jobId: selectedJobId,
             placement: selectedPlacementTarget,
@@ -212,9 +221,8 @@ export default function JobFeedManager() {
     if (!await showConfirm(`আপনি কি "${title || 'এই প্লেসমেন্টটি'}" ফিচার্ড তালিকা থেকে মুছে ফেলতে চান?`)) return;
 
     try {
-      const res = await fetch(`/api/admin/featured-jobs/${id}`, {
+      const res = await fetchAdmin(`/api/admin/featured-jobs/${id}`, {
         method: 'DELETE',
-        headers: getAdminHeaders()
       });
       const data = await res.json();
       if (data.success) {
@@ -231,9 +239,8 @@ export default function JobFeedManager() {
   const handleSaveConfig = async () => {
     if (!config) return;
     try {
-      const res = await fetch('/api/admin/job-feeds', {
+      const res = await fetchAdmin('/api/admin/job-feeds', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify(config)
       });
       const data = await res.json();
@@ -444,8 +451,8 @@ export default function JobFeedManager() {
                             </span>
                           </td>
                           <td className="py-3.5 px-4 text-xs text-slate-600">
-                            <div>শুরু: {p.startAt?.split('T')[0]}</div>
-                            <div>শেষ: {p.endAt?.split('T')[0]}</div>
+                            <div>শুরু: {toBstDateInput(p.startAt)}</div>
+                            <div>শেষ: {toBstDateInput(p.endAt)}</div>
                           </td>
                           <td className="py-3.5 px-4 text-center">
                             <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
@@ -466,8 +473,8 @@ export default function JobFeedManager() {
                                   setSelectedJobId(p.jobId);
                                   setSelectedPlacementTarget(p.placement);
                                   setPriorityVal(p.priority);
-                                  setStartDateVal(p.startAt?.split('T')[0] || '');
-                                  setEndDateVal(p.endAt?.split('T')[0] || '');
+                                  setStartDateVal(toBstDateInput(p.startAt));
+                                  setEndDateVal(toBstDateInput(p.endAt));
                                   setAdminNotesVal(p.adminNotes || '');
                                   setIsAddModalOpen(true);
                                 }}
@@ -555,7 +562,7 @@ export default function JobFeedManager() {
                           value={String(sec.item_limit)}
                           onChange={(val: string) => {
                             const updated = { ...config };
-                            updated.sections[key].item_limit = parseInt(val, 10);
+                            updated.sections[key].item_limit = safeParseInt(val, sec.item_limit || 6);
                             setConfig(updated);
                           }}
                           options={[
@@ -574,7 +581,7 @@ export default function JobFeedManager() {
                           value={sec.display_order}
                           onChange={(e) => {
                             const updated = { ...config };
-                            updated.sections[key].display_order = parseInt(e.target.value, 10);
+                            updated.sections[key].display_order = safeParseInt(e.target.value, 1);
                             setConfig(updated);
                           }}
                           className="w-full p-2 border border-slate-200 rounded-lg bg-white"
@@ -598,7 +605,7 @@ export default function JobFeedManager() {
                   <input
                     type="number"
                     value={config.newJobBadgeDurationDays}
-                    onChange={(e) => setConfig({ ...config, newJobBadgeDurationDays: parseInt(e.target.value, 10) })}
+                    onChange={(e) => setConfig({ ...config, newJobBadgeDurationDays: safeParseInt(e.target.value, 1) })}
                     className="w-full p-2.5 border border-slate-200 rounded-xl"
                     min={1}
                     max={15}
@@ -611,7 +618,7 @@ export default function JobFeedManager() {
                   <input
                     type="number"
                     value={config.closingSoonThresholdDays}
-                    onChange={(e) => setConfig({ ...config, closingSoonThresholdDays: parseInt(e.target.value, 10) })}
+                    onChange={(e) => setConfig({ ...config, closingSoonThresholdDays: safeParseInt(e.target.value, 1) })}
                     className="w-full p-2.5 border border-slate-200 rounded-xl"
                     min={1}
                     max={7}
@@ -803,7 +810,7 @@ export default function JobFeedManager() {
                   <input
                     type="number"
                     value={priorityVal}
-                    onChange={(e) => setPriorityVal(parseInt(e.target.value, 10))}
+                    onChange={(e) => setPriorityVal(safeParseInt(e.target.value, 50))}
                     className="w-full p-2 border border-slate-200 rounded-xl"
                     min={1}
                     max={100}
