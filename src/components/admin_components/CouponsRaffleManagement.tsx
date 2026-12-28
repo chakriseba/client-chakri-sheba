@@ -70,12 +70,6 @@ interface CouponsRaffleManagementProps {
 
 export default function CouponsRaffleManagement({}: CouponsRaffleManagementProps = {}) {
   const [couponsSubTab] = useState<'coupons' | 'raffles'>('coupons');
-
-  useEffect(() => {
-    if (initialTab) {
-      setCouponsSubTab(initialTab);
-    }
-  }, [initialTab]);
   const [authStatus, setAuthStatus] = useState<'checking' | 'authorized' | 'unauthorized' | 'forbidden'>('checking');
   const [authErrorMsg, setAuthErrorMsg] = useState<string | null>(null);
 
