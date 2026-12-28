@@ -8,6 +8,15 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: 'এসএসসি পাসে সরকারি ও বেসরকারি চাকরি ২০২৬ (SSC Pass Jobs) | চাকরি সেবা',
   description: 'মাধ্যমিক (এসএসসি/দাখিল/সমমান) পাসে আবেদনযোগ্য সকল সরকারি ও স্বায়ত্তশাসিত নিয়োগ।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/jobs/ssc-pass' },
+  openGraph: {
+    title: 'এসএসসি পাসে সরকারি ও বেসরকারি চাকরি ২০২৬ (SSC Pass Jobs) | চাকরি সেবা',
+    description: 'মাধ্যমিক (এসএসসি/দাখিল/সমমান) পাসে আবেদনযোগ্য সকল সরকারি ও স্বায়ত্তশাসিত নিয়োগ।',
+    url: 'https://job-portal.moshiur.pro/jobs/ssc-pass',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default async function Page() {
