@@ -8,6 +8,15 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: 'স্নাতকোত্তর / মাস্টার্স পাসে চাকরি ২০২৬ (Masters Degree Jobs) | চাকরি সেবা',
   description: 'মাস্টার্স ডিগ্রিধারীদের জন্য গবেষণা, ব্যাংকিং, শিক্ষকতা ও ৯ম গ্রেডের চাকরির খবর।',
+  alternates: { canonical: 'https://job-portal.moshiur.pro/jobs/masters-degree' },
+  openGraph: {
+    title: 'স্নাতকোত্তর / মাস্টার্স পাসে চাকরি ২০২৬ (Masters Degree Jobs) | চাকরি সেবা',
+    description: 'মাস্টার্স ডিগ্রিধারীদের জন্য গবেষণা, ব্যাংকিং, শিক্ষকতা ও ৯ম গ্রেডের চাকরির খবর।',
+    url: 'https://job-portal.moshiur.pro/jobs/masters-degree',
+    siteName: 'চাকরি সেবা (Chakri Sheba)',
+    locale: 'bn_BD',
+    type: 'website',
+  },
 };
 
 export default async function Page() {
