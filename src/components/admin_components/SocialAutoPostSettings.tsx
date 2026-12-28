@@ -10,9 +10,8 @@ import {
   RefreshCw,
   MessageSquare,
   Globe,
-  Sparkles,
 } from 'lucide-react';
-import { getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { showAlert } from '@/lib/sweetalert';
 
 export default function SocialAutoPostSettings() {
@@ -24,12 +23,14 @@ export default function SocialAutoPostSettings() {
   // Telegram Auto-Post State
   const [telegramEnabled, setTelegramEnabled] = useState(false);
   const [telegramBotToken, setTelegramBotToken] = useState('');
+  const [hasSavedTelegramToken, setHasSavedTelegramToken] = useState(false);
   const [telegramChatId, setTelegramChatId] = useState('');
 
   // Facebook Auto-Post State
   const [facebookEnabled, setFacebookEnabled] = useState(false);
   const [facebookPageId, setFacebookPageId] = useState('');
   const [facebookAccessToken, setFacebookAccessToken] = useState('');
+  const [hasSavedFacebookToken, setHasSavedFacebookToken] = useState(false);
 
   // Shared Auto-Post Options
   const [autoPostOnPublish, setAutoPostOnPublish] = useState(true);
@@ -40,27 +41,34 @@ export default function SocialAutoPostSettings() {
   const loadSettings = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/social-autopost', {
-        headers: getAdminHeaders(),
-        credentials: 'include',
+      const res = await fetchAdmin('/api/admin/social-autopost', {
         cache: 'no-store',
       });
-      if (res.ok) {
-        const data = await res.json();
-        const social = data.settings || data.data || {};
-        if (social.telegramEnabled !== undefined) setTelegramEnabled(Boolean(social.telegramEnabled));
-        if (social.telegramBotToken) setTelegramBotToken(social.telegramBotToken);
-        if (social.telegramChatId || social.telegramChannelId) {
-          setTelegramChatId(social.telegramChatId || social.telegramChannelId);
-        }
-        if (social.facebookEnabled !== undefined) setFacebookEnabled(Boolean(social.facebookEnabled));
-        if (social.facebookPageId) setFacebookPageId(social.facebookPageId);
-        if (social.facebookAccessToken) setFacebookAccessToken(social.facebookAccessToken);
-        if (social.autoPostOnPublish !== undefined) setAutoPostOnPublish(Boolean(social.autoPostOnPublish));
-        if (social.postTemplate) setPostTemplate(social.postTemplate);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || errData.message || `সেটিংস লোড ব্যর্থ হয়েছে (${res.status})`);
       }
-    } catch (err) {
+      const data = await res.json();
+      const social = data.settings || data.data || {};
+      if (social.telegramEnabled !== undefined) setTelegramEnabled(Boolean(social.telegramEnabled));
+      if (social.telegramBotToken) {
+        setHasSavedTelegramToken(true);
+        setTelegramBotToken('');
+      }
+      if (social.telegramChatId || social.telegramChannelId) {
+        setTelegramChatId(social.telegramChatId || social.telegramChannelId);
+      }
+      if (social.facebookEnabled !== undefined) setFacebookEnabled(Boolean(social.facebookEnabled));
+      if (social.facebookPageId) setFacebookPageId(social.facebookPageId);
+      if (social.facebookAccessToken) {
+        setHasSavedFacebookToken(true);
+        setFacebookAccessToken('');
+      }
+      if (social.autoPostOnPublish !== undefined) setAutoPostOnPublish(Boolean(social.autoPostOnPublish));
+      if (social.postTemplate) setPostTemplate(social.postTemplate);
+    } catch (err: any) {
       console.error('Failed to load social auto-post settings:', err);
+      setFeedback({ type: 'error', text: err?.message || 'অটো-পোস্ট সেটিংস লোড করতে সমস্যা হয়েছে।' });
     } finally {
       setLoading(false);
     }
@@ -75,27 +83,40 @@ export default function SocialAutoPostSettings() {
     setSaving(true);
     setFeedback(null);
     try {
-      const payload = {
+      const payload: Record<string, any> = {
         telegramEnabled,
-        telegramBotToken: telegramBotToken.trim(),
         telegramChatId: telegramChatId.trim(),
         facebookEnabled,
         facebookPageId: facebookPageId.trim(),
-        facebookAccessToken: facebookAccessToken.trim(),
         autoPostOnPublish,
         postTemplate,
       };
+      // Only send tokens when user explicitly enters a new unmasked value so blank leaves saved token intact
+      const cleanTg = telegramBotToken.trim();
+      if (cleanTg && !cleanTg.includes('••') && !cleanTg.includes('***')) {
+        payload.telegramBotToken = cleanTg;
+      }
+      const cleanFb = facebookAccessToken.trim();
+      if (cleanFb && !cleanFb.includes('••') && !cleanFb.includes('***')) {
+        payload.facebookAccessToken = cleanFb;
+      }
 
-      const res = await fetch('/api/admin/social-autopost', {
+      const res = await fetchAdmin('/api/admin/social-autopost', {
         method: 'PUT',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify(payload),
       });
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || data.message || 'সেটিংস সংরক্ষণ করা যায়নি');
+      }
+      if (payload.telegramBotToken) {
+        setHasSavedTelegramToken(true);
+        setTelegramBotToken('');
+      }
+      if (payload.facebookAccessToken) {
+        setHasSavedFacebookToken(true);
+        setFacebookAccessToken('');
       }
       setFeedback({ type: 'success', text: 'Telegram ও Facebook অটো-পোস্ট সেটিংস সফলভাবে সংরক্ষিত হয়েছে!' });
       setTimeout(() => setFeedback(null), 4000);
@@ -109,10 +130,8 @@ export default function SocialAutoPostSettings() {
   const handleTestPost = async (channel: 'telegram' | 'facebook') => {
     setTestingTarget(channel);
     try {
-      const res = await fetch('/api/admin/social-autopost/test', {
+      const res = await fetchAdmin('/api/admin/social-autopost/test', {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({
           channels: [channel],
         }),
@@ -206,12 +225,14 @@ export default function SocialAutoPostSettings() {
 
           <div className="space-y-3 text-xs">
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Telegram Bot Token</label>
+              <label className="font-bold text-slate-700 block mb-1">
+                Telegram Bot Token {hasSavedTelegramToken && <span className="text-emerald-700 font-normal">(সংরক্ষিত — পরিবর্তন করতে নতুন টোকেন দিন)</span>}
+              </label>
               <input
                 type="password"
                 value={telegramBotToken}
                 onChange={(e) => setTelegramBotToken(e.target.value)}
-                placeholder="123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
+                placeholder={hasSavedTelegramToken ? '•••••••• (ফাঁকা রাখলে আগের টোকেন বহাল থাকবে)' : '123456789:ABCdefGHIjklMNOpqrsTUVwxyz'}
                 className="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
             </div>
@@ -229,7 +250,7 @@ export default function SocialAutoPostSettings() {
 
             <button
               type="button"
-              disabled={!telegramBotToken || !telegramChatId || testingTarget === 'telegram'}
+              disabled={(!telegramBotToken && !hasSavedTelegramToken) || !telegramChatId || testingTarget === 'telegram'}
               onClick={() => handleTestPost('telegram')}
               className="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5"
             >
@@ -272,19 +293,21 @@ export default function SocialAutoPostSettings() {
             </div>
 
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Page Access Token (Long-Lived)</label>
+              <label className="font-bold text-slate-700 block mb-1">
+                Page Access Token (Long-Lived) {hasSavedFacebookToken && <span className="text-emerald-700 font-normal">(সংরক্ষিত — পরিবর্তন করতে নতুন টোকেন দিন)</span>}
+              </label>
               <input
                 type="password"
                 value={facebookAccessToken}
                 onChange={(e) => setFacebookAccessToken(e.target.value)}
-                placeholder="EAAGm0PX4ZCpsBA..."
+                placeholder={hasSavedFacebookToken ? '•••••••• (ফাঁকা রাখলে আগের টোকেন বহাল থাকবে)' : 'EAAGm0PX4ZCpsBA...'}
                 className="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
 
             <button
               type="button"
-              disabled={!facebookPageId || !facebookAccessToken || testingTarget === 'facebook'}
+              disabled={!facebookPageId || (!facebookAccessToken && !hasSavedFacebookToken) || testingTarget === 'facebook'}
               onClick={() => handleTestPost('facebook')}
               className="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5"
             >
