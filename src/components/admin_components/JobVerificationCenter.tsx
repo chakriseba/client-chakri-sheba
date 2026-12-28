@@ -35,13 +35,12 @@ interface JobVerificationCenterProps {
 
 export default function JobVerificationCenter({
   drafts,
-  onRefreshDrafts
+  onRefreshDrafts,
 }: JobVerificationCenterProps) {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedDraft, setSelectedDraft] = useState<CircularDraft | null>(null);
   
-  const [isVerifying, setIsVerifying] = useState<string | null>(null);
   const [isVerifyingAll, setIsVerifyingAll] = useState<boolean>(false);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
   const [actionErrorMsg, setActionErrorMsg] = useState<string | null>(null);
@@ -86,36 +85,6 @@ export default function JobVerificationCenter({
       return true;
     });
   }, [drafts, searchQuery, statusFilter]);
-
-  const handleRunVerification = async (draftId: string, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    setIsVerifying(draftId);
-    setActionSuccessMsg(null);
-    setActionErrorMsg(null);
-
-    try {
-      const res = await fetchAdmin('/api/admin/verification/run', { 
-        method: 'POST', 
-        body: JSON.stringify({ draftId, forceRerun: true })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || data.error || 'যাচাই প্রক্রিয়া সম্পন্ন করা যায়নি');
-      }
-
-      await onRefreshDrafts();
-      setActionSuccessMsg('সার্কুলার যাচাই সফলভাবে সম্পন্ন হয়েছে!');
-
-      if (selectedDraft?.id === draftId) {
-        const updated = drafts.find(d => d.id === draftId);
-        if (updated) setSelectedDraft(updated);
-      }
-    } catch (err: any) {
-      setActionErrorMsg(err.message || 'যাচাইকরণে ত্রুটি ঘটেছে');
-    } finally {
-      setIsVerifying(null);
-    }
-  };
 
   const handleVerifyAll = async () => {
     setIsVerifyingAll(true);
@@ -336,9 +305,11 @@ export default function JobVerificationCenter({
             const title = d.extractedTitle || d.title || raw.titleBn || raw.title || 'সরকারি চাকরির সার্কুলার';
             const org = d.extractedOrg || raw.organization || raw.orgName || 'বাংলাদেশ সরকার';
             const source = d.sourceName || raw.sourceName || 'Teletalk Alljobs';
-            const vacancies = Number(d.vacancies || d.totalPositions || raw.totalPositions || raw.vacancies) || 1;
-            const deadline = d.deadline || (raw.deadline ? String(raw.deadline).split('T')[0] : '২০২৬-১২-৩১');
-            const govtFee = Number(d.govtFee || d.officialFee || raw.officialFee) || 200;
+            const rawVacancies = d.vacancies ?? d.totalPositions ?? raw.totalPositions ?? raw.vacancies;
+            const vacancies = rawVacancies != null && rawVacancies !== '' ? Number(rawVacancies) : null;
+            const deadline = d.deadline || (raw.deadline ? String(raw.deadline).split('T')[0] : '');
+            const rawFee = d.govtFee ?? d.officialFee ?? raw.officialFee;
+            const govtFee = rawFee != null && rawFee !== '' ? Number(rawFee) : null;
             const isApproved = d.status === 'approved' || d.status === 'published';
             const isRejected = d.status === 'rejected';
             const isVerified = d.status === 'verified';
@@ -372,11 +343,11 @@ export default function JobVerificationCenter({
                       <span>•</span>
                       <span>উৎস: {source}</span>
                       <span>•</span>
-                      <span>শূন্যপদ: <strong>{toBanglaNumber(vacancies)}টি</strong></span>
+                      <span>শূন্যপদ: <strong>{vacancies != null && Number.isFinite(vacancies) ? `${toBanglaNumber(vacancies)}টি` : 'উল্লেখ নেই'}</strong></span>
                       <span>•</span>
-                      <span>ডেডলাইন: <strong>{toBanglaNumber(deadline)}</strong></span>
+                      <span>ডেডলাইন: <strong>{deadline ? toBanglaNumber(deadline) : 'উল্লেখ নেই'}</strong></span>
                       <span>•</span>
-                      <span>সরকারি ফি: <strong>৳{toBanglaNumber(govtFee)}</strong></span>
+                      <span>সরকারি ফি: <strong>{govtFee != null && Number.isFinite(govtFee) ? `৳${toBanglaNumber(govtFee)}` : 'উল্লেখ নেই'}</strong></span>
                     </div>
                   </div>
 
@@ -428,9 +399,13 @@ export default function JobVerificationCenter({
         const title = d.extractedTitle || d.title || raw.titleBn || raw.title || 'সরকারি চাকরির সার্কুলার';
         const org = d.extractedOrg || raw.organization || raw.orgName || 'বাংলাদেশ সরকার';
         const source = d.sourceName || raw.sourceName || 'Teletalk Alljobs';
-        const totalVacancies = Number(d.vacancies || d.totalPositions || raw.totalPositions || raw.vacancies) || 1;
-        const deadline = d.deadline || (raw.deadline ? String(raw.deadline).split('T')[0] : '২০২৬-১২-৩১');
-        const officialFee = Number(d.govtFee || d.officialFee || raw.officialFee) || 200;
+        const rawTotalVac = d.vacancies ?? d.totalPositions ?? raw.totalPositions ?? raw.vacancies;
+        const totalVacancies = rawTotalVac != null && rawTotalVac !== '' ? Number(rawTotalVac) : null;
+        const deadline = d.deadline || (raw.deadline ? String(raw.deadline).split('T')[0] : '');
+        const rawOfficialFee = d.govtFee ?? d.officialFee ?? raw.officialFee;
+        const officialFee = rawOfficialFee != null && rawOfficialFee !== '' ? Number(rawOfficialFee) : null;
+        const sourceUrl = String(raw.sourceUrl || selectedDraft.sourceUrl || '').trim();
+        const hasValidSourceUrl = /^https?:\/\//i.test(sourceUrl);
         const positions = Array.isArray(raw.positions) ? raw.positions : [];
         const isApproved = d.status === 'approved' || d.status === 'published';
 
@@ -464,15 +439,21 @@ export default function JobVerificationCenter({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80">
                   <span className="text-[10px] font-bold text-slate-500 block">মোট শূন্যপদ</span>
-                  <span className="text-base font-black text-slate-900 mt-0.5 block">{toBanglaNumber(totalVacancies)} টি</span>
+                  <span className="text-base font-black text-slate-900 mt-0.5 block">
+                    {totalVacancies != null && Number.isFinite(totalVacancies) ? `${toBanglaNumber(totalVacancies)} টি` : 'উল্লেখ নেই'}
+                  </span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80">
                   <span className="text-[10px] font-bold text-slate-500 block">সরকারি আবেদন ফি</span>
-                  <span className="text-base font-black text-slate-900 mt-0.5 block">৳{toBanglaNumber(officialFee)}</span>
+                  <span className="text-base font-black text-slate-900 mt-0.5 block">
+                    {officialFee != null && Number.isFinite(officialFee) ? `৳${toBanglaNumber(officialFee)}` : 'উল্লেখ নেই'}
+                  </span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80">
                   <span className="text-[10px] font-bold text-slate-500 block">আবেদনের শেষ তারিখ</span>
-                  <span className="text-xs font-black text-slate-900 mt-0.5 block">{toBanglaNumber(deadline)}</span>
+                  <span className="text-xs font-black text-slate-900 mt-0.5 block">
+                    {deadline ? toBanglaNumber(deadline) : 'উল্লেখ নেই'}
+                  </span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80">
                   <span className="text-[10px] font-bold text-slate-500 block">বর্তমান অবস্থা</span>
@@ -516,15 +497,19 @@ export default function JobVerificationCenter({
               {/* Source & Reference Links */}
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-xs space-y-1">
                 <span className="font-bold text-slate-700 block">সার্কুলার সোর্স লিংক:</span>
-                <a
-                  href={raw.sourceUrl || selectedDraft.sourceUrl || '#'}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-emerald-700 hover:underline font-mono text-[11px] flex items-center gap-1 break-all"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                  <span>{raw.sourceUrl || selectedDraft.sourceUrl || 'টেলিটক অলজবস পোর্টাল'}</span>
-                </a>
+                {hasValidSourceUrl ? (
+                  <a
+                    href={sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-emerald-700 hover:underline font-mono text-[11px] flex items-center gap-1 break-all"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    <span>{sourceUrl}</span>
+                  </a>
+                ) : (
+                  <span className="text-slate-500 text-[11px]">কোনো বৈধ সোর্স URL সংযুক্ত নেই।</span>
+                )}
               </div>
 
               {/* Modal Footer */}
