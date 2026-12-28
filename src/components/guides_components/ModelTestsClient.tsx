@@ -201,10 +201,11 @@ export default function ModelTestsClient() {
           negativeMarking: Number(t.negativeMark ?? 0.25),
           difficulty: 'মাঝারি' as any,
           questions: rawQs.map((q: any, idx: number) => ({
-            id: q.id || `q-${idx}`,
-            question: q.question || '',
+            id: q.id ?? idx + 1,
+            q: q.q || q.question || '',
             options: Array.isArray(q.options) ? q.options : [],
-            correctIndex: Number(q.correctIndex ?? q.correctAnswer ?? 0),
+            ans: Number(q.ans ?? q.correctIndex ?? q.correctAnswer ?? 0),
+            subject: q.subject || t.category || 'সাধারণ জ্ঞান',
             explanation: q.explanation || '',
           })),
         } as ModelTestItem;
@@ -220,7 +221,9 @@ export default function ModelTestsClient() {
 
   // Countdown timer in seconds
   const [timeLeft, setTimeLeft] = useState<number>(0);
+  const [timerStarted, setTimerStarted] = useState<boolean>(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const handleSubmitTestRef = useRef<() => void>(() => {});
 
   // Bengali numerals converter
   const toBn = (num: number | string | undefined | null) => {
@@ -236,6 +239,7 @@ export default function ModelTestsClient() {
     setActiveTest(test);
     setUserAnswers({});
     setTimeLeft(test.durationMinutes * 60);
+    setTimerStarted(true);
     setMode('testing');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -244,13 +248,7 @@ export default function ModelTestsClient() {
   useEffect(() => {
     if (mode === 'testing' && timeLeft > 0) {
       timerRef.current = setTimeout(() => {
-        setTimeLeft(prev => {
-          if (prev <= 1) {
-            handleSubmitTest();
-            return 0;
-          }
-          return prev - 1;
-        });
+        setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
       }, 1000);
     }
     return () => {
@@ -258,9 +256,18 @@ export default function ModelTestsClient() {
     };
   }, [mode, timeLeft]);
 
+  // Auto-submit once countdown reaches zero
+  useEffect(() => {
+    if (mode === 'testing' && timerStarted && timeLeft === 0) {
+      setTimerStarted(false);
+      handleSubmitTestRef.current();
+    }
+  }, [mode, timerStarted, timeLeft]);
+
   // Submit test and persist attempt to PostgreSQL if authenticated and backed by DB
   const handleSubmitTest = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
+    setTimerStarted(false);
     const isPersistedTest =
       Boolean(activeTest?.id) &&
       !String(activeTest?.id).startsWith('curated-') &&
@@ -283,18 +290,21 @@ export default function ModelTestsClient() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  handleSubmitTestRef.current = handleSubmitTest;
+
   // Retake current test
   const handleRetakeTest = () => {
     if (!activeTest) return;
     setUserAnswers({});
     setTimeLeft(activeTest.durationMinutes * 60);
+    setTimerStarted(true);
     setMode('testing');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Score computation
   const resultsSummary = React.useMemo(() => {
-    if (!activeTest) return { correct: 0, wrong: 0, unattempted: 0, rawScore: 0, netScore: 0, accuracy: 0 };
+    if (!activeTest) return { correct: 0, wrong: 0, unattempted: 0, penalty: 0, netScore: 0, accuracy: 0 };
 
     let correct = 0;
     let wrong = 0;
@@ -334,7 +344,7 @@ export default function ModelTestsClient() {
   };
 
   return (
-    <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800">
       
       {/* Breadcrumb */}
       <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
