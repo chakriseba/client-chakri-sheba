@@ -25,7 +25,7 @@ import {
   FolderOpen
 } from 'lucide-react';
 import { MediaItem } from '@/types';
-import { fetchAdmin, getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin, uploadAdminMedia } from '@/lib/axios';
 import { CustomSelect } from '@/components/ui/Select';
 import { toBanglaNumber } from '@/lib/utils';
 
@@ -61,13 +61,16 @@ export default function MediaLibraryManager() {
   const fetchMedia = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/admin/media', { headers: getAdminHeaders() });
-      if (res.ok) {
-        const data = await res.json();
-        setMediaItems(data.media || []);
+      const res = await fetchAdmin('/api/admin/media');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || errData.message || `মিডিয়া লোড ব্যর্থ হয়েছে (${res.status})`);
       }
+      const data = await res.json();
+      setMediaItems(data.media || []);
     } catch (err: any) {
       console.error('Failed to fetch media:', err);
+      setFeedbackMsg({ type: 'error', text: err?.message || 'মিডিয়া লাইব্রেরি লোড করতে সমস্যা হয়েছে।' });
     } finally {
       setLoading(false);
     }
@@ -94,18 +97,14 @@ export default function MediaLibraryManager() {
     setUploadError(null);
 
     try {
-      let res: Response;
       if (uploadFile) {
         const fd = new FormData();
         fd.append('file', uploadFile);
         if (uploadAltText.trim()) fd.append('altText', uploadAltText.trim());
         if (uploadCaption.trim()) fd.append('caption', uploadCaption.trim());
-        res = await fetchAdmin('/api/admin/media', {
-          method: 'POST',
-          body: fd,
-        });
+        await uploadAdminMedia(fd);
       } else {
-        res = await fetchAdmin('/api/admin/media', {
+        const res = await fetchAdmin('/api/admin/media', {
           method: 'POST',
           body: JSON.stringify({
             originalName: uploadOriginalName.trim(),
@@ -113,17 +112,16 @@ export default function MediaLibraryManager() {
             fileUrl: uploadUrl.trim(),
             url: uploadUrl.trim(),
             mimeType: uploadMime,
-            fileSize: 154000,
-            size: 154000,
+            fileSize: 0,
+            size: 0,
             altText: uploadAltText.trim() || uploadOriginalName.trim(),
             caption: uploadCaption.trim()
           })
         });
-      }
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || data.message || 'আপলোড ব্যর্থ হয়েছে');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || data.message || 'আপলোড ব্যর্থ হয়েছে');
+        }
       }
 
       setFeedbackMsg({ type: 'success', text: 'নতুন মিডিয়া ফাইল সফলভাবে সংযুক্ত করা হয়েছে!' });
@@ -147,9 +145,8 @@ export default function MediaLibraryManager() {
     setIsSavingEdit(true);
 
     try {
-      const res = await fetch('/api/admin/media', {
+      const res = await fetchAdmin('/api/admin/media', {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           id: editingItem.id,
           altText: editAltText.trim(),
@@ -180,9 +177,8 @@ export default function MediaLibraryManager() {
     }
 
     try {
-      const res = await fetch(`/api/admin/media?id=${item.id}`, {
+      const res = await fetchAdmin(`/api/admin/media?id=${item.id}`, {
         method: 'DELETE',
-        headers: getAdminHeaders()
       });
 
       const data = await res.json();
