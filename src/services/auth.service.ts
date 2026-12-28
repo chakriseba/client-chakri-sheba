@@ -24,7 +24,7 @@ export const authService = {
 
   async getAdminSession(): Promise<AdminSessionResponse> {
     try {
-      const response = await authClient.get<AdminSessionResponse>('/api/auth/me');
+      const response = await authClient.get<AdminSessionResponse>('/api/admin/auth/me');
       return response.data;
     } catch (error) {
       return handleApiError(error);
