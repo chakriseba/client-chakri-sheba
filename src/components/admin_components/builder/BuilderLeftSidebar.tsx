@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { fetchAdmin } from '@/lib/axios';
+import { fetchAdmin, uploadAdminMedia } from '@/lib/axios';
 import {
   Layers,
   LayoutGrid,
@@ -68,30 +68,35 @@ export default function BuilderLeftSidebar({
   const [activeTab, setActiveTab] = useState<'elements' | 'sections' | 'templates' | 'layers' | 'globals' | 'media'>('elements');
   const [dragLayerIdx, setDragLayerIdx] = useState<number | null>(null);
   const [templateConfirmId, setTemplateConfirmId] = useState<string | null>(null);
-  const [globalWarningDismissed, setGlobalWarningDismissed] = useState(false);
   const [mediaItems, setMediaItems] = useState<{ id: string; url: string; title: string; altText?: string }[]>([]);
   const [mediaLoading, setMediaLoading] = useState(false);
   const [mediaUploading, setMediaUploading] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
   const [mediaSearch, setMediaSearch] = useState('');
 
   const loadMedia = async () => {
     setMediaLoading(true);
+    setMediaError(null);
     try {
       const res = await fetchAdmin('/api/admin/media');
-      if (res.ok) {
-        const data = await res.json();
-        const list = Array.isArray(data?.media) ? data.media : Array.isArray(data?.items) ? data.items : [];
-        setMediaItems(
-          list.map((m: any) => ({
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || errData.message || `মিডিয়া লোড ব্যর্থ হয়েছে (${res.status})`);
+      }
+      const data = await res.json();
+      const list = Array.isArray(data?.media) ? data.media : Array.isArray(data?.items) ? data.items : [];
+      setMediaItems(
+        list
+          .map((m: any) => ({
             id: m.id,
-            url: m.url,
+            url: m.fileUrl || m.url || '',
             title: m.originalName || m.title || m.filename || 'ছবি',
             altText: m.altText || '',
           }))
-        );
-      }
-    } catch {
-      // Keep current list on network error
+          .filter((m: any) => Boolean(m.url))
+      );
+    } catch (err: any) {
+      setMediaError(err?.message || 'মিডিয়া লাইব্রেরি লোড করা যায়নি।');
     } finally {
       setMediaLoading(false);
     }
@@ -107,18 +112,14 @@ export default function BuilderLeftSidebar({
     const file = e.target.files?.[0];
     if (!file) return;
     setMediaUploading(true);
+    setMediaError(null);
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await fetchAdmin('/api/admin/media', {
-        method: 'POST',
-        body: formData,
-      });
-      if (res.ok) {
-        await loadMedia();
-      }
-    } catch {
-      // Ignore upload error silently in sidebar
+      await uploadAdminMedia(formData);
+      await loadMedia();
+    } catch (err: any) {
+      setMediaError(err?.message || 'ছবি আপলোড করতে সমস্যা হয়েছে।');
     } finally {
       setMediaUploading(false);
       e.target.value = '';
@@ -273,7 +274,7 @@ export default function BuilderLeftSidebar({
       description: 'ফুল উইথ ইমেজ ব্যানার বা এডভার্টাইজমেন্ট স্লট',
       defaultData: () => ({
         title: 'বিশেষ নোটিশ ব্যানার',
-        content: { imageUrl: '/images/hero-govt-job.jpg', altText: 'চাকরি সার্কুলার ব্যানার' }
+        content: { imageUrl: '/images/hero-bg.jpg', altText: 'চাকরি সার্কুলার ব্যানার' }
       })
     }
   ];
@@ -481,45 +482,44 @@ export default function BuilderLeftSidebar({
                   <p className="text-[11px] text-slate-600 line-clamp-2">
                     {tpl.description}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setTemplateConfirmId(tpl.id)}
-                    className="w-full py-1.5 px-3 bg-white hover:bg-indigo-600 hover:text-white border border-slate-300 hover:border-indigo-600 text-slate-700 rounded-lg text-xs font-bold transition-all"
-                  >
-                    টেমপ্লেট প্রয়োগ করুন
-                  </button>
+                  {templateConfirmId === tpl.id ? (
+                    <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-lg space-y-2 animate-in fade-in duration-100">
+                      <div className="flex items-start gap-1.5 text-amber-900 text-[11px] font-bold">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
+                        <span>বর্তমান পৃষ্ঠার সেকশনগুলো প্রতিস্থাপিত হবে!</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onApplyTemplate(tpl.id);
+                            setTemplateConfirmId(null);
+                          }}
+                          className="flex-1 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-[11px] font-bold cursor-pointer"
+                        >
+                          হ্যাঁ, প্রয়োগ করুন
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTemplateConfirmId(null)}
+                          className="flex-1 py-1 bg-white border border-slate-300 text-slate-700 rounded text-[11px] font-bold cursor-pointer"
+                        >
+                          বাতিল
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setTemplateConfirmId(tpl.id)}
+                      className="w-full py-1.5 px-3 bg-white hover:bg-indigo-600 hover:text-white border border-slate-300 hover:border-indigo-600 text-slate-700 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                    >
+                      টেমপ্লেট প্রয়োগ করুন
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
-
-            {/* Template Confirmation Dialog */}
-            {templateConfirmId && (
-              <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl space-y-2 animate-in fade-in duration-100">
-                <div className="flex items-start gap-2 text-amber-900 text-xs font-bold">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-                  <span>সতর্কতা: এটি প্রয়োগ করলে বর্তমান পৃষ্ঠার সেকশনগুলো প্রতিস্থাপিত হবে!</span>
-                </div>
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onApplyTemplate(templateConfirmId);
-                      setTemplateConfirmId(null);
-                    }}
-                    className="flex-1 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold"
-                  >
-                    হ্যাঁ, প্রয়োগ করুন
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTemplateConfirmId(null)}
-                    className="flex-1 py-1.5 bg-white border border-slate-300 text-slate-700 rounded-lg text-xs font-bold"
-                  >
-                    বাতিল
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         )}
 
@@ -736,6 +736,13 @@ export default function BuilderLeftSidebar({
               />
             </div>
 
+            {mediaError && (
+              <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-[11px] font-bold text-rose-700 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>{mediaError}</span>
+              </div>
+            )}
+
             {mediaLoading && mediaItems.length === 0 ? (
               <div className="text-center py-6 text-xs text-slate-400">লোড হচ্ছে...</div>
             ) : mediaItems.length === 0 ? (
@@ -745,12 +752,13 @@ export default function BuilderLeftSidebar({
             ) : (
               <div className="grid grid-cols-2 gap-2">
                 {mediaItems.filter(m => !mediaSearch || m.title.toLowerCase().includes(mediaSearch.toLowerCase())).map((item) => (
-                  <div
+                  <button
                     key={item.id}
+                    type="button"
                     onClick={() => {
                       if (onSelectMediaImage) onSelectMediaImage(item.url);
                     }}
-                    className="p-1.5 rounded-xl border border-slate-200 hover:border-indigo-500 hover:shadow-xs transition-all cursor-pointer bg-slate-50 text-center space-y-1 group"
+                    className="p-1.5 rounded-xl border border-slate-200 hover:border-indigo-500 hover:shadow-xs transition-all cursor-pointer bg-slate-50 text-center space-y-1 group w-full"
                   >
                     <div className="w-full h-16 bg-slate-200 rounded-lg overflow-hidden flex items-center justify-center">
                       <img
@@ -762,7 +770,7 @@ export default function BuilderLeftSidebar({
                     <span className="text-[10px] font-semibold text-slate-700 block truncate">
                       {item.title}
                     </span>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
