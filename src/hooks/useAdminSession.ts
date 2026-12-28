@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { authService, loginService } from '@/services';
+import { fetchAdmin } from '@/lib/axios';
+import { loginService } from '@/services';
 import type { AdminLoginRequest } from '@/types';
 
 export function useAdminSession(autoCheck = true) {
@@ -12,10 +13,11 @@ export function useAdminSession(autoCheck = true) {
   const checkSession = useCallback(async () => {
     setChecking(true);
     try {
-      const res = await fetch('/api/auth/me', { credentials: 'include' });
+      const res = await fetchAdmin('/api/admin/auth/me', { method: 'GET', cache: 'no-store' });
       if (res.ok) {
-        const data = await res.json();
-        const isAdmin = Boolean(data?.isLoggedIn && (data?.role === 'admin' || data?.user?.role === 'admin'));
+        const data = await res.json().catch(() => null);
+        const role = String(data?.role || data?.user?.role || '').toLowerCase();
+        const isAdmin = Boolean(data?.isLoggedIn && (role === 'admin' || role === 'operator'));
         setIsAuthenticated(isAdmin);
         return isAdmin;
       }
@@ -45,7 +47,11 @@ export function useAdminSession(autoCheck = true) {
   }, []);
 
   const logout = useCallback(async () => {
-    await authService.logout();
+    try {
+      await fetchAdmin('/api/admin/auth/logout', { method: 'POST' });
+    } catch {
+      // Clear client state even if logout request fails
+    }
     setIsAuthenticated(false);
   }, []);
 
