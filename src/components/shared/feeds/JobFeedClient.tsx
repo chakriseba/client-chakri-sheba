@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { CustomSelect } from '@/components/ui/Select';
 import { BD_DIVISION_FILTER_OPTIONS, EDUCATION_LEVEL_FILTER_OPTIONS } from '@/constants';
@@ -60,6 +60,7 @@ export default function JobFeedClient({
   const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
+  const isFirstRender = useRef(true);
 
   const fetchFilteredJobs = useCallback(async (pageNum: number) => {
     setIsLoading(true);
@@ -74,7 +75,7 @@ export default function JobFeedClient({
       sp.set('page', String(pageNum));
       sp.set('limit', '9');
 
-      let endpoint = `/api/jobs/${feedType.replace('_', '-')}`;
+      let endpoint = `/api/jobs/${feedType === 'today' ? 'todays-jobs' : feedType.replace('_', '-')}`;
       if (feedType === 'daily' && date) {
         endpoint = `/api/jobs/daily/${date}`;
       }
@@ -83,7 +84,47 @@ export default function JobFeedClient({
       if (res.ok) {
         const data = await res.json();
         if (data && data.success) {
-          setResult(data);
+          const hasServerPagination =
+            typeof data.totalPages === 'number' ||
+            typeof data.pagination?.totalPages === 'number';
+          const hasFilters = Boolean(
+            query.trim() ||
+            selectedCategory !== 'all' ||
+            selectedDivision !== 'all' ||
+            selectedEducation !== 'all' ||
+            selectedStatus !== 'all'
+          );
+
+          if (!hasServerPagination && (hasFilters || pageNum > 1)) {
+            // Backend feed endpoint omitted pagination/filter metadata; preserve SSR state
+            setResult((prev) => ({
+              ...prev,
+              jobs: Array.isArray(data.jobs) && !hasFilters ? prev.jobs : prev.jobs,
+              totalPages: prev.totalPages ?? initialResult.totalPages ?? 1,
+            }));
+          } else {
+            const nextJobs = Array.isArray(data.jobs) ? data.jobs : [];
+            const nextTotal =
+              typeof data.total === 'number'
+                ? data.total
+                : typeof data.pagination?.total === 'number'
+                  ? data.pagination.total
+                  : initialResult.total ?? nextJobs.length;
+            const nextTotalPages =
+              typeof data.totalPages === 'number'
+                ? data.totalPages
+                : typeof data.pagination?.totalPages === 'number'
+                  ? data.pagination.totalPages
+                  : initialResult.totalPages ?? Math.max(1, Math.ceil(nextTotal / 9));
+
+            setResult((prev) => ({
+              ...prev,
+              ...data,
+              jobs: nextJobs,
+              total: nextTotal,
+              totalPages: nextTotalPages,
+            }));
+          }
           setPage(pageNum);
         }
       }
@@ -92,10 +133,14 @@ export default function JobFeedClient({
     } finally {
       setIsLoading(false);
     }
-  }, [feedType, date, query, selectedCategory, selectedDivision, selectedEducation, selectedStatus, sortBy]);
+  }, [feedType, date, query, selectedCategory, selectedDivision, selectedEducation, selectedStatus, sortBy, initialResult.total, initialResult.totalPages]);
 
-  // Debounced search trigger
+  // Debounced search trigger (skip initial mount to preserve SSR filtered result)
   useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
       fetchFilteredJobs(1);
     }, 300);
