@@ -28,10 +28,21 @@ export default function TestingSpiderHub() {
   const [isSavingDraft, setIsSavingDraft] = useState<boolean>(false);
 
   const handleRunTest = async (overrideUrl?: string) => {
-    const urlToTest = overrideUrl || targetUrl;
-    if (testInputType === 'url' && !urlToTest.trim()) {
-      setStatusMessage({ text: 'অনুগ্রহ করে সার্কুলারের একটি লিংক বা PDF URL দিন।', type: 'error' });
-      return;
+    const urlToTest = (overrideUrl || targetUrl).trim();
+    if (testInputType === 'url') {
+      if (!urlToTest) {
+        setStatusMessage({ text: 'অনুগ্রহ করে সার্কুলারের একটি লিংক বা PDF URL দিন।', type: 'error' });
+        return;
+      }
+      try {
+        const parsed = new URL(urlToTest);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          throw new Error('Invalid protocol');
+        }
+      } catch {
+        setStatusMessage({ text: 'অনুগ্রহ করে একটি বৈধ http:// বা https:// URL প্রদান করুন।', type: 'error' });
+        return;
+      }
     }
 
     if (testInputType === 'text' && !targetText.trim()) {
@@ -250,19 +261,27 @@ export default function TestingSpiderHub() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
               <span className="text-[10px] font-bold text-slate-500 block">মোট শূন্যপদ</span>
-              <span className="text-base font-black text-slate-900 mt-0.5 block">{toBanglaNumber(testResult.totalPosts || 1)}টি</span>
+              <span className="text-base font-black text-slate-900 mt-0.5 block">
+                {testResult.totalPosts != null ? `${toBanglaNumber(testResult.totalPosts)}টি` : 'উল্লেখ নেই'}
+              </span>
             </div>
             <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
               <span className="text-[10px] font-bold text-slate-500 block">আবেদনের শেষ তারিখ</span>
-              <span className="text-xs font-black text-slate-900 mt-0.5 block">{toBanglaNumber(testResult.deadline || '২০২৬-১২-৩১')}</span>
+              <span className="text-xs font-black text-slate-900 mt-0.5 block">
+                {testResult.deadline ? toBanglaNumber(testResult.deadline) : 'উল্লেখ নেই'}
+              </span>
             </div>
             <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
               <span className="text-[10px] font-bold text-slate-500 block">সরকারি আবেদন ফি</span>
-              <span className="text-base font-black text-slate-900 mt-0.5 block">৳{toBanglaNumber(testResult.govtFee || 200)}</span>
+              <span className="text-base font-black text-slate-900 mt-0.5 block">
+                {testResult.govtFee != null ? `৳${toBanglaNumber(testResult.govtFee)}` : 'উল্লেখ নেই'}
+              </span>
             </div>
             <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
               <span className="text-[10px] font-bold text-slate-500 block">বয়সসীমা</span>
-              <span className="text-xs font-black text-slate-900 mt-0.5 block">{testResult.ageLimit || '১৮-৩০ বছর'}</span>
+              <span className="text-xs font-black text-slate-900 mt-0.5 block">
+                {testResult.ageLimit || 'উল্লেখ নেই'}
+              </span>
             </div>
           </div>
 
@@ -284,10 +303,14 @@ export default function TestingSpiderHub() {
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium">
                     {testResult.positions.map((pos: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/70">
-                        <td className="py-2.5 px-3 font-bold text-slate-900">{pos.title}</td>
-                        <td className="py-2.5 px-3 font-bold text-emerald-700">{toBanglaNumber(pos.posts || pos.vacancies || 1)}টি</td>
-                        <td className="py-2.5 px-3 text-slate-600">{pos.grade || pos.salary || 'জাতীয় স্কেল'}</td>
+                      <tr key={`${pos.title || 'pos'}-${idx}`} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 px-3 font-bold text-slate-900">{pos.title || 'উল্লেখ নেই'}</td>
+                        <td className="py-2.5 px-3 font-bold text-emerald-700">
+                          {pos.posts != null || pos.vacancies != null
+                            ? `${toBanglaNumber(pos.posts ?? pos.vacancies)}টি`
+                            : 'উল্লেখ নেই'}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600">{pos.grade || pos.salary || 'বিজ্ঞপ্তি অনুযায়ী'}</td>
                         <td className="py-2.5 px-3 text-slate-600">{pos.education || pos.minEducation || 'বিজ্ঞপ্তি অনুযায়ী'}</td>
                       </tr>
                     ))}
