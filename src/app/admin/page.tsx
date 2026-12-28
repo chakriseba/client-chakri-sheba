@@ -69,12 +69,11 @@ import {
   Lightbulb
 } from 'lucide-react';
 import { FaLandmarkFlag, FaBuildingColumns } from 'react-icons/fa6';
-import AdminGlobalSearchModal from '@/components/admin_components/AdminGlobalSearchModal';
 import AdminLayout from '@/components/admin_components/layout/AdminLayout';
 import AdminDashboardOverview from '@/components/admin_components/dashboard/AdminDashboardOverview';
 import SubHubNavBar from '@/components/admin_components/layout/SubHubNavBar';
 import { CustomSelect } from '@/components/ui/Select';
-import { fetchAdmin, getAdminHeaders } from '@/lib/axios';
+import { fetchAdmin } from '@/lib/axios';
 import { toBanglaNumber } from '@/lib/utils';
 
 const AdminTabLoader = () => (
@@ -188,19 +187,7 @@ function AdminContent() {
   }, [searchParams]);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [searchTerm, setSearchTerm] = useState<string>('');
-  const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState<boolean>(false);
-
-  // Keyboard shortcut Ctrl+K / Cmd+K for Central Admin Search
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setIsGlobalSearchOpen(prev => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  const [adminUserEmail, setAdminUserEmail] = useState<string>('');
 
   // Live Server Data States
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -227,7 +214,6 @@ function AdminContent() {
 
   // 2.1 All Applications Super Enhancements State
   const [appStatusFilter, setAppStatusFilter] = useState<'all' | 'pending_payment' | 'processing' | 'completed' | 'rejected'>('all');
-  const [appSortOrder, setAppSortOrder] = useState<'fifo' | 'lifo' | 'deadline' | 'fee'>('fifo');
   const [inspectingApp, setInspectingApp] = useState<ApplicationRequest | null>(null);
   const [copiedTrxId, setCopiedTrxId] = useState<string | null>(null);
   const [drawerTrackingId, setDrawerTrackingId] = useState('');
@@ -263,9 +249,7 @@ function AdminContent() {
     }
     setDrawerSentProofUrl((inspectingApp as any).sentProofUrl || '');
     setDrawerBccEmail((inspectingApp as any).bccEmail || '');
-    fetch(`/api/admin/applications/${encodeURIComponent(inspectingApp.id)}/messages`, {
-      headers: getAdminHeaders(),
-      credentials: 'include',
+    fetchAdmin(`/api/admin/applications/${encodeURIComponent(inspectingApp.id)}/messages`, {
       cache: 'no-store',
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -305,9 +289,8 @@ function AdminContent() {
 
     setIsSendingEmail(true);
     try {
-      const res = await fetch(`/api/admin/applications/${app.id}/send-email`, {
+      const res = await fetchAdmin(`/api/admin/applications/${app.id}/send-email`, {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           email,
           trackingId: app.teleTalkTrackingId || app.corporateTrackingId || drawerTrackingId || '',
@@ -385,7 +368,7 @@ function AdminContent() {
     for (const ep of endpoints) {
       const t0 = performance.now();
       try {
-        const res = await fetch(ep.url, { headers: getAdminHeaders() });
+        const res = await fetchAdmin(ep.url);
         const t1 = performance.now();
         const latency = Math.round(t1 - t0);
         totalLatency += latency;
@@ -452,14 +435,17 @@ function AdminContent() {
     }
     setIsSavingCorrigendum(true);
     try {
-      const res = await fetch('/api/admin/jobs', {
+      const parsedCorrigendumDate = new Date(corrigendumDate.trim());
+      const computedDaysRemaining = !Number.isNaN(parsedCorrigendumDate.getTime())
+        ? Math.max(0, Math.ceil((parsedCorrigendumDate.getTime() - Date.now()) / 86400000))
+        : (typeof corrigendumJob.daysRemaining === 'number' ? corrigendumJob.daysRemaining : 0);
+      const res = await fetchAdmin('/api/admin/jobs', {
         method: 'PUT',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           ...corrigendumJob,
           id: corrigendumJob.id,
           deadline: corrigendumDate.trim(),
-          daysRemaining: 30,
+          daysRemaining: computedDaysRemaining,
           status: 'OPEN',
           corrigendumNote: corrigendumNote || 'বিজ্ঞপ্তির সময়সীমা বর্ধিত করা হলো'
         })
@@ -530,9 +516,8 @@ function AdminContent() {
     }
     setIsBulkDeletingJobs(true);
     try {
-      const res = await fetch('/api/admin/jobs', {
+      const res = await fetchAdmin('/api/admin/jobs', {
         method: 'DELETE',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ jobIds: selectedJobIds })
       });
       const data = await res.json();
@@ -554,9 +539,8 @@ function AdminContent() {
   const handleBulkUpdateJobStatus = async (status: 'OPEN' | 'DRAFT') => {
     if (selectedJobIds.length === 0) return;
     try {
-      const res = await fetch('/api/admin/jobs', {
+      const res = await fetchAdmin('/api/admin/jobs', {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ jobIds: selectedJobIds, status })
       });
       const data = await res.json();
@@ -576,9 +560,8 @@ function AdminContent() {
     if (!await showConfirm(`আপনি কি নিশ্চিত যে "${jobTitle}" সার্কুলারটি স্থায়ীভাবে মুছে ফেলতে চান?`)) return;
     setIsDeletingJobId(jobId);
     try {
-      const res = await fetch(`/api/admin/jobs/${jobId}`, {
+      const res = await fetchAdmin(`/api/admin/jobs/${jobId}`, {
         method: 'DELETE',
-        headers: getAdminHeaders()
       });
       const data = await res.json();
       if (data.success) {
@@ -600,17 +583,14 @@ function AdminContent() {
   const handleSyncAlljobs = async () => {
     setIsSyncingAlljobs(true);
     try {
-      const res = await fetch('/api/admin/collector/sync', {
+      const res = await fetchAdmin('/api/admin/collector/sync', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ limit: 35 })
       });
       const data = await res.json();
       if (data.success) {
         showAlert('টেলিটক অলজবস লাইভ সিঙ্ক সফল!\n' + (data.stats?.newJobsAdded || 0) + 'টি নতুন সার্কুলার যুক্ত হয়েছে, ' + (data.stats?.updatedJobs || 0) + 'টি আপডেট হয়েছে।');
-        const jobsRes = await fetch('/api/admin/jobs?limit=500', {
-          headers: getAdminHeaders()
-        });
+        const jobsRes = await fetchAdmin('/api/admin/jobs?limit=500');
         if (jobsRes.ok) {
           const jData = await jobsRes.json();
           setJobs(jData.jobs || []);
@@ -630,9 +610,8 @@ function AdminContent() {
     const nextStatus = cur === 'OPEN' ? 'EXPIRED' : 'OPEN';
     const nextDays = nextStatus === 'OPEN' ? 15 : 0;
     try {
-      const res = await fetch(`/api/admin/jobs/${job.id}`, {
+      const res = await fetchAdmin(`/api/admin/jobs/${job.id}`, {
         method: 'PUT',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ ...job, status: nextStatus, daysRemaining: nextDays })
       });
       const data = await res.json();
@@ -698,31 +677,6 @@ function AdminContent() {
     });
   }, [jobs, jobSearchQuery, jobCategoryFilter, jobStatusFilter, jobSortBy]);
 
-  const handleUpdateJob = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingJob) return;
-    setIsUpdatingJob(true);
-    try {
-      const res = await fetch(`/api/admin/jobs/${editingJob.id}`, {
-        method: 'PUT',
-        headers: getAdminHeaders(),
-        body: JSON.stringify(editingJob)
-      });
-      const data = await res.json();
-      if (data.success) {
-        showAlert('বিজ্ঞপ্তির তথ্য সফলভাবে আপডেট হয়েছে!');
-        setJobs(prev => prev.map(j => j.id === editingJob.id ? data.job : j));
-        setEditingJob(null);
-      } else {
-        showAlert(data.error || 'আপডেট করতে সমস্যা হয়েছে।');
-      }
-    } catch (err: any) {
-      showAlert('নেটওয়ার্ক সমস্যা: ' + err.message);
-    } finally {
-      setIsUpdatingJob(false);
-    }
-  };
-
   // New Circular Form State
   const [newTitle, setNewTitle] = useState('');
   const [newOrg, setNewOrg] = useState('');
@@ -785,22 +739,25 @@ function AdminContent() {
     window.history.pushState({}, '', url.toString());
   };
 
-  // Self-healing session sync: strictly validates isolated admin httpOnly cookie via /api/auth/me?scope=admin
+  // Self-healing session sync: strictly validates isolated admin httpOnly cookie via /api/admin/auth/me
   const ensureAdminSession = async (): Promise<boolean> => {
     try {
-      const meRes = await fetch('/api/auth/me?scope=admin', {
+      const meRes = await fetch('/api/admin/auth/me', {
         credentials: 'include',
         cache: 'no-store',
       });
       if (meRes.ok) {
         const meData = await meRes.json();
-        if (meData.isLoggedIn && meData.role === 'admin') {
+        const role = String(meData?.role || meData?.user?.role || '').toLowerCase();
+        if (meData.isLoggedIn && (role === 'admin' || role === 'operator')) {
+          const email = meData?.email || meData?.user?.email || '';
+          if (email) setAdminUserEmail(email);
           setIsAdminAuthenticated(true);
           return true;
         }
       } else if (meRes.status === 401) {
         // Try isolated admin refresh token if admin access token has expired
-        const refRes = await fetch('/api/auth/refresh-token?scope=admin', {
+        const refRes = await fetch('/api/admin/auth/refresh-token', {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
@@ -808,7 +765,8 @@ function AdminContent() {
         });
         if (refRes.ok) {
           const refData = await refRes.json();
-          if (refData.role === 'admin') {
+          const role = String(refData?.role || refData?.user?.role || '').toLowerCase();
+          if (role === 'admin' || role === 'operator') {
             setIsAdminAuthenticated(true);
             return true;
           }
@@ -833,11 +791,9 @@ function AdminContent() {
       // Background session refresh (does NOT force logout on transient network error)
       ensureAdminSession().catch(() => {});
 
-      const adminHeaders: HeadersInit = getAdminHeaders();
-
       // 2. Fetch stats FIRST to immediately populate all count badges in <100ms
       try {
-        const resStats = await fetch('/api/admin/stats', { headers: adminHeaders });
+        const resStats = await fetchAdmin('/api/admin/stats');
         if (resStats.ok) {
           const sData = await resStats.json();
           if (sData.stats || sData) {
@@ -850,7 +806,7 @@ function AdminContent() {
 
       // 3. Fetch remaining modules concurrently without blocking each other
       await Promise.allSettled([
-        fetch('/api/admin/applications?limit=500', { headers: adminHeaders, credentials: 'include' }).then(async r => {
+        fetchAdmin('/api/admin/applications?limit=500').then(async r => {
           if (r.ok) {
             const data = await r.json();
             const raw = Array.isArray(data) ? data : (data.applications || data.data || []);
@@ -861,37 +817,37 @@ function AdminContent() {
             })));
           }
         }),
-        fetch('/api/admin/jobs?limit=500', { headers: adminHeaders, credentials: 'include' }).then(async r => {
+        fetchAdmin('/api/admin/jobs?limit=500').then(async r => {
           if (r.ok) {
             const data = await r.json();
             setJobs(data.jobs || data.data || []);
           }
         }),
-        fetch('/api/admin/candidates?limit=500', { headers: adminHeaders, credentials: 'include' }).then(async r => {
+        fetchAdmin('/api/admin/candidates?limit=500').then(async r => {
           if (r.ok) {
             const data = await r.json();
             setCandidates(data.candidates || data.data || []);
           }
         }),
-        fetch('/api/admin/sources', { headers: adminHeaders, credentials: 'include' }).then(async r => {
+        fetchAdmin('/api/admin/sources').then(async r => {
           if (r.ok) {
             const data = await r.json();
             setSources(data.sources || data.data || []);
           }
         }),
-        fetch('/api/admin/sources/drafts', { headers: adminHeaders, credentials: 'include' }).then(async r => {
+        fetchAdmin('/api/admin/sources/drafts').then(async r => {
           if (r.ok) {
             const data = await r.json();
             setDrafts(data.drafts || data.data || []);
           }
         }),
-        fetch('/api/admin/companies', { headers: adminHeaders, credentials: 'include' }).then(async r => {
+        fetchAdmin('/api/admin/companies').then(async r => {
           if (r.ok) {
             const data = await r.json();
             setCompanies(data.companies || data.data || []);
           }
         }),
-        fetch('/api/admin/audit-logs', { headers: adminHeaders, credentials: 'include' }).then(async r => {
+        fetchAdmin('/api/admin/audit-logs').then(async r => {
           if (r.ok) {
             const data = await r.json();
             setAuditLogs(data.logs || data.data || []);
@@ -926,7 +882,7 @@ function AdminContent() {
     setIsLoggingIn(true);
 
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch('/api/admin/auth/login', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -954,7 +910,7 @@ function AdminContent() {
   const handleLogout = async () => {
     if (!await showConfirm('আপনি কি নিশ্চিত যে অ্যাডমিন কনসোল থেকে লগআউট করতে চান?')) return;
     try {
-      await fetch('/api/auth/logout?scope=admin', {
+      await fetch('/api/admin/auth/logout', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -979,9 +935,8 @@ function AdminContent() {
     try {
       for (const appId of selectedPaymentIds) {
         try {
-          const res = await fetch(`/api/applications/${appId}`, {
+          const res = await fetchAdmin(`/api/admin/applications/${encodeURIComponent(appId)}`, {
             method: 'PATCH',
-            headers: getAdminHeaders(),
             body: JSON.stringify({
               applicationId: appId,
               status: 'processing',
@@ -1009,9 +964,8 @@ function AdminContent() {
 
   const handleApprovePayment = async (appId: string) => {
     try {
-      const res = await fetch(`/api/applications/${appId}`, {
+      const res = await fetchAdmin(`/api/admin/applications/${encodeURIComponent(appId)}`, {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           applicationId: appId,
           status: 'processing',
@@ -1034,9 +988,8 @@ function AdminContent() {
     const reason = await showPrompt('বাতিলের কারণ লিখুন (যেমন: ভুল ট্রানজেকশন আইডি বা টাকা পাওয়া যায়নি):', 'অকার্যকর ট্রানজেকশন আইডি');
     if (!reason) return;
     try {
-      const res = await fetch(`/api/applications/${appId}`, {
+      const res = await fetchAdmin(`/api/admin/applications/${encodeURIComponent(appId)}`, {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           applicationId: appId,
           status: 'rejected',
@@ -1055,38 +1008,11 @@ function AdminContent() {
     }
   };
 
-  const handleUpdateTrackingId = async (appId: string) => {
-    const tracking = await showPrompt('টেলিটক ট্র্যাকিং আইডি / ইউজার আইডি প্রদান করুন:', 'TELETALK-' + Math.floor(100000 + Math.random() * 900000));
-    if (!tracking) return;
-    try {
-      const res = await fetch(`/api/applications/${appId}`, {
-        method: 'PATCH',
-        headers: getAdminHeaders(),
-        body: JSON.stringify({
-          applicationId: appId,
-          teleTalkTrackingId: tracking,
-          status: 'processing',
-          notes: 'টেলিটক ট্র্যাকিং আইডি যুক্ত করা হয়েছে: ' + tracking
-        })
-      });
-      if (res.ok) {
-        showAlert('ট্র্যাকিং আইডি সফলভাবে সংরক্ষিত হয়েছে!');
-        fetchAllAdminData();
-      } else {
-        const d = await res.json().catch(() => ({}));
-        showAlert(d.error || d.message || 'ট্র্যাকিং আইডি সংরক্ষণ ব্যর্থ হয়েছে');
-      }
-    } catch {
-      showAlert('ব্যর্থ হয়েছে');
-    }
-  };
-
   const handleRestoreToProcessing = async (appId: string) => {
     if (!await showConfirm('আপনি কি নিশ্চিত যে আবেদনটি বাতিল তালিকা থেকে পুনরায় প্রসেসিং কিউতে পাঠাতে চান?')) return;
     try {
-      const res = await fetch(`/api/applications/${appId}`, {
+      const res = await fetchAdmin(`/api/admin/applications/${encodeURIComponent(appId)}`, {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           applicationId: appId,
           status: 'processing',
@@ -1105,159 +1031,12 @@ function AdminContent() {
     }
   };
 
-  const handleAttachPdf = async (appId: string) => {
-    const pdfUrl = await showPrompt('অ্যাপ্লিক্যান্ট কপি PDF এর লিংক দিন (https://... বা /uploads/...):', '');
-    if (!pdfUrl || !pdfUrl.trim()) return;
-    try {
-      const res = await fetch(`/api/applications/${appId}`, {
-        method: 'PATCH',
-        headers: getAdminHeaders(),
-        body: JSON.stringify({
-          applicationId: appId,
-          applicantCopyPdfUrl: pdfUrl,
-          status: 'completed',
-          notes: 'অফিসিয়াল অ্যাপ্লিক্যান্ট কপি আপলোড সম্পন্ন। আবেদনকারীকে এসএমএস অ্যালার্ট পাঠানো হয়েছে।'
-        })
-      });
-      if (res.ok) {
-        showAlert('অ্যাপ্লিক্যান্ট কপি যুক্ত ও আবেদন সফলভাবে সম্পন্ন করা হয়েছে!');
-        fetchAllAdminData();
-      } else {
-        const d = await res.json().catch(() => ({}));
-        showAlert(d.error || d.message || 'অ্যাপ্লিক্যান্ট কপি সংযুক্ত করা যায়নি');
-      }
-    } catch {
-      showAlert('ব্যর্থ হয়েছে');
-    }
-  };
-
-  const handleCreateJob = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim() || !newOrg.trim()) {
-      showAlert('পদবীর নাম এবং প্রতিষ্ঠানের নাম আবশ্যক!');
-      return;
-    }
-    setIsSubmittingJob(true);
-    try {
-      const res = await fetch('/api/admin/jobs', {
-        method: 'POST',
-        headers: getAdminHeaders(),
-        body: JSON.stringify({
-          title: newTitle.trim(),
-          organization: newOrg.trim(),
-          category: newCategory,
-          grade: newGrade,
-          totalPosts: newPositions.length > 0 ? newPositions.reduce((s, p) => s + (Number(p.posts) || 0), 0) : (parseInt(newVacancies) || 1),
-          positions: newPositions,
-          salary: newSalary,
-          minEducation: newEducation,
-          districts: newDistricts,
-          deadline: newDeadline,
-          govtFee: Number(newGovtFee) || 200,
-          serviceFee: Number(newServiceFee) || 80,
-          minAge: Number(newMinAge) || 18,
-          maxAge: Number(newMaxAge) || 32,
-          ageCutOffDate: newAgeCutOffDate || '2026-11-01',
-          officialLink: newOfficialLink || 'https://alljobs.teletalk.com.bd',
-          circularPdfUrl: newCircularPdfUrl || '',
-          allowThirdDivision: newAllowThirdDivision,
-          seoTitle: newSeoTitle.trim(),
-          seoDescription: newSeoDescription.trim(),
-          seoKeywords: newSeoKeywords ? newSeoKeywords.split(',').map(s => s.trim()).filter(Boolean) : [],
-          slug: newSlug.trim()
-        })
-      });
-      if (res.ok) {
-        showAlert('নতুন সার্কুলার সফলভাবে লাইভ প্রকাশ করা হয়েছে!');
-        setNewTitle('');
-        setNewOrg('');
-        setNewSeoTitle('');
-        setNewSeoDescription('');
-        setNewSeoKeywords('');
-        setNewSlug('');
-        setNewCircularPdfUrl('');
-        setActiveTab('circulars');
-        fetchAllAdminData();
-      } else {
-        const d = await res.json();
-        showAlert(d.error || 'পোস্ট ব্যর্থ হয়েছে');
-      }
-    } catch {
-      showAlert('সার্ভার সংযোগ সমস্যা');
-    } finally {
-      setIsSubmittingJob(false);
-    }
-  };
-
-    const handleRunEligibilitySimulation = async () => {
-    if (!simSelectedCandidateId || !simSelectedJobId) {
-      showAlert('দয়া করে প্রার্থী এবং সার্কুলার উভয়ই নির্বাচন করুন।');
-      return;
-    }
-    setIsSimulating(true);
-    setSimResult(null);
-    try {
-      const res = await fetch('/api/eligibility/check', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          candidateId: simSelectedCandidateId,
-          jobId: simSelectedJobId
-        })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'সিমুলেশন ব্যর্থ হয়েছে।');
-      }
-      setSimResult(data);
-    } catch (err: any) {
-      showAlert('সিমুলেশন ত্রুটি: ' + err.message);
-    } finally {
-      setIsSimulating(false);
-    }
-  };
-
-  const handleGenerateAiContent = async (draft: CircularDraft) => {
-    setIsGeneratingAi(true);
-    try {
-      const res = await fetch('/api/admin/ai/generate-job-content', {
-        method: 'POST',
-        headers: getAdminHeaders(),
-        body: JSON.stringify({ draftId: draft.id, draft })
-      });
-      const data = await res.json();
-      if (res.ok && data.success && data.content) {
-        const enriched = {
-          ...draft,
-          aiGeneratedContent: {
-            bengaliDescription: data.content.bengaliDescription,
-            seoTitle: data.content.seoTitle,
-            seoDescription: data.content.seoDescription,
-            targetKeywords: data.content.targetKeywords,
-            faqItems: data.content.faqItems,
-            generatedAt: new Date().toISOString()
-          }
-        };
-        setEditingDraft(enriched);
-        setDrafts(prev => prev.map(d => d.id === draft.id ? enriched : d));
-        showAlert('Gemini AI দ্বারা খাঁটি বাংলা কনটেন্ট ও এসইও সফলভাবে প্রস্তুত হয়েছে!');
-      } else {
-        showAlert(`AI জেনারেশন ব্যর্থ: ${data.error || 'অজানা সমস্যা'}`);
-      }
-    } catch (e: any) {
-      showAlert(`সার্ভারে যোগাযোগ করতে ব্যর্থ হয়েছে: ${e.message}`);
-    } finally {
-      setIsGeneratingAi(false);
-    }
-  };
-
   const handleApproveDraft = async (draft: CircularDraft, customOverrides?: any) => {
     if (!customOverrides && !await showConfirm('আপনি কি এই খসড়া সার্কুলারটি অনুমোদন করে মূল ওয়েবসাইটে প্রকাশ করতে চান?')) return;
     setIsApprovingDraft(true);
     try {
-      const res = await fetch('/api/admin/sources/drafts', {
+      const res = await fetchAdmin('/api/admin/sources/drafts', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ 
           action: 'approve', 
           draftId: draft.id,
@@ -1282,9 +1061,8 @@ function AdminContent() {
   const handleRejectDraft = async (draft: CircularDraft) => {
     if (!await showConfirm(`আপনি কি "${draft.extractedTitle}" খসড়াটি বাতিল করতে চান?`)) return;
     try {
-      const res = await fetch('/api/admin/sources/drafts', {
+      const res = await fetchAdmin('/api/admin/sources/drafts', {
         method: 'POST',
-        headers: getAdminHeaders(),
         body: JSON.stringify({ action: 'reject', draftId: draft.id })
       });
       if (res.ok) {
@@ -1296,25 +1074,6 @@ function AdminContent() {
       }
     } catch {
       showAlert('সার্ভারে যোগাযোগ করতে ব্যর্থ হয়েছে');
-    }
-  };
-
-  const handleToggleCompanyVerify = async (compId: string, currentStatus: boolean) => {
-    try {
-      const res = await fetch('/api/admin/companies', {
-        method: 'PATCH',
-        headers: getAdminHeaders(),
-        body: JSON.stringify({ id: compId, companyId: compId, verified: !currentStatus })
-      });
-      if (res.ok) {
-        showAlert('কোম্পানির ভেরিফিকেশন স্ট্যাটাস হালনাগাদ করা হয়েছে!');
-        fetchAllAdminData();
-      } else {
-        const d = await res.json().catch(() => ({}));
-        showAlert(d.error || d.message || 'ভেরিফিকেশন আপডেট ব্যর্থ হয়েছে');
-      }
-    } catch {
-      showAlert('ব্যর্থ হয়েছে');
     }
   };
 
@@ -1338,6 +1097,7 @@ function AdminContent() {
     a.href = url;
     a.download = 'chakriseba_backup_' + new Date().toISOString().slice(0, 10) + '.json';
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // Duplicate TrxID Detection Map
@@ -1391,15 +1151,19 @@ function AdminContent() {
       const data = await res.json();
       if (res.ok && data.success) {
         if (quickUploadTrackingId.trim()) {
-          await fetch(`/api/applications/${quickUploadAppId}`, {
+          const trackRes = await fetchAdmin(`/api/admin/applications/${encodeURIComponent(quickUploadAppId)}`, {
             method: 'PATCH',
-            headers: getAdminHeaders(),
-            credentials: 'include',
             body: JSON.stringify({
               applicationId: quickUploadAppId,
               teleTalkTrackingId: quickUploadTrackingId.trim()
             })
           });
+          if (!trackRes.ok) {
+            const trackErr = await trackRes.json().catch(() => ({}));
+            showAlert(`ফাইল আপলোড হয়েছে, কিন্তু ট্র্যাকিং আইডি সংরক্ষণ ব্যর্থ হয়েছে: ${trackErr.error || trackErr.message || trackRes.status}`);
+            fetchAllAdminData();
+            return;
+          }
         }
         showAlert(`ফাইল সফলভাবে আপলোড ও সংযুক্ত হয়েছে: ${data.fileName || data.filename || file.name}`);
         setQuickUploadAppId('');
@@ -1426,12 +1190,11 @@ function AdminContent() {
   const handleUnlinkPdf = async (appId: string) => {
     if (!await showConfirm('আপনি কি নিশ্চিত যে এই আবেদন থেকে অ্যাপ্লিক্যান্ট কপিটি মুছে ফেলতে চান?')) return;
     try {
-      const res = await fetch(`/api/applications/${appId}`, {
+      const res = await fetchAdmin(`/api/admin/applications/${encodeURIComponent(appId)}`, {
         method: 'PATCH',
-        headers: getAdminHeaders(),
         body: JSON.stringify({
           applicationId: appId,
-          applicantCopyPdfUrl: '',
+          applicantCopyPdfUrl: null,
           notes: 'অ্যাপ্লিক্যান্ট কপি মুছে ফেলা হয়েছে।'
         })
       });
@@ -1473,6 +1236,7 @@ function AdminContent() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handlePdfFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1674,6 +1438,7 @@ function AdminContent() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const openMatchedCandidatesDrawer = async (job: JobCircular) => {
@@ -1681,15 +1446,11 @@ function AdminContent() {
     setMatchedModalCandidates([]);
     setIsLoadingMatchedCandidates(true);
     try {
-      let res = await fetch(`/api/admin/jobs/${encodeURIComponent(job.id)}/matched-candidates`, {
-        headers: getAdminHeaders(),
-        credentials: 'include',
+      let res = await fetchAdmin(`/api/admin/jobs/${encodeURIComponent(job.id)}/matched-candidates`, {
         cache: 'no-store',
       });
       if (res.status === 404) {
-        res = await fetch(`/api/admin/jobs/${encodeURIComponent(job.id)}/matching-candidates`, {
-          headers: getAdminHeaders(),
-          credentials: 'include',
+        res = await fetchAdmin(`/api/admin/jobs/${encodeURIComponent(job.id)}/matching-candidates`, {
           cache: 'no-store',
         });
       }
@@ -1736,10 +1497,8 @@ function AdminContent() {
     if (!inspectingApp || !newOrderMessage.trim() || isSendingOrderMessage) return;
     setIsSendingOrderMessage(true);
     try {
-      const res = await fetch(`/api/admin/applications/${encodeURIComponent(inspectingApp.id)}/messages`, {
+      const res = await fetchAdmin(`/api/admin/applications/${encodeURIComponent(inspectingApp.id)}/messages`, {
         method: 'POST',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({ message: newOrderMessage.trim(), text: newOrderMessage.trim(), senderRole: 'ADMIN' }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1765,21 +1524,26 @@ function AdminContent() {
   const handleCompleteDrawerSubmission = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inspectingApp) return;
-    if (!drawerTrackingId.trim()) {
-      showAlert('অনুগ্রহ করে টেলিটক ইউজার আইডি / ট্র্যাকিং নম্বর প্রদান করুন।');
+    const usesCorporateRef =
+      drawerSubmissionChannel === 'corporate_portal' || drawerSubmissionChannel === 'hr_email';
+    if (usesCorporateRef) {
+      if (!drawerCorporateId.trim()) {
+        showAlert('অনুগ্রহ করে করপোরেট / ইমেইল রেফারেন্স আইডি প্রদান করুন।');
+        return;
+      }
+    } else if (!drawerTrackingId.trim()) {
+      showAlert('অনুগ্রহ করে ট্র্যাকিং নম্বর / অ্যাপ্লিকেশন ইউজার আইডি প্রদান করুন।');
       return;
     }
     setIsSubmittingDrawer(true);
     try {
-      const res = await fetch(`/api/applications/${inspectingApp.id}`, {
+      const res = await fetchAdmin(`/api/admin/applications/${encodeURIComponent(inspectingApp.id)}`, {
         method: 'PATCH',
-        headers: getAdminHeaders(),
-        credentials: 'include',
         body: JSON.stringify({
           applicationId: inspectingApp.id,
           status: 'completed',
           verificationType: 'officially_verified',
-          teleTalkTrackingId: drawerTrackingId.trim(),
+          ...(drawerTrackingId.trim() ? { teleTalkTrackingId: drawerTrackingId.trim() } : {}),
           teleTalkPassword: drawerPassword.trim(),
           ...(drawerRollNumber.trim() ? { rollNumber: drawerRollNumber.trim() } : {}),
           corporateTrackingId: drawerCorporateId.trim(),
@@ -1796,7 +1560,8 @@ function AdminContent() {
         setInspectingApp(prev => prev ? {
           ...prev,
           status: 'completed',
-          teleTalkTrackingId: drawerTrackingId.trim(),
+          ...(drawerTrackingId.trim() ? { teleTalkTrackingId: drawerTrackingId.trim() } : {}),
+          ...(drawerCorporateId.trim() ? { corporateTrackingId: drawerCorporateId.trim() } : {}),
           ...(drawerPdfUrl.trim() ? { applicantCopyPdfUrl: drawerPdfUrl.trim() } : {})
         } : null);
       } else {
@@ -1895,7 +1660,7 @@ function AdminContent() {
       (a.teleTalkTrackingId && a.teleTalkTrackingId.toLowerCase().includes(term)) ||
       (a.trxId && a.trxId.toLowerCase().includes(term))
     );
-  }, [applications, activeTab, appStatusFilter, appSortOrder, paymentGatewayFilter, processingChannelFilter, processingSortOrder, completedSubFilter, searchTerm, jobs]);
+  }, [applications, activeTab, appStatusFilter, paymentGatewayFilter, processingChannelFilter, processingSortOrder, completedSubFilter, searchTerm, jobs]);
 
   const navGroups: { 
     name: string; 
@@ -2322,7 +2087,7 @@ function AdminContent() {
       activeTab={activeTab}
       onSelectTab={handleTabChange}
       onLogout={handleLogout}
-      adminEmail="admin@moshiur.pro"
+      adminEmail={adminUserEmail || undefined}
       adminName="সুপার অ্যাডমিন"
     >
       <div className="space-y-6">
@@ -4081,35 +3846,39 @@ function AdminContent() {
                                   />
                                 </div>
                               </div>
-                              {drawerTrackingId && (
-                                <div className="p-2.5 bg-blue-50 rounded-lg border border-blue-200 text-[11px] space-y-1.5">
-                                  <span className="font-semibold text-blue-900 flex items-center gap-1.5">
-                                    <Smartphone className="w-3.5 h-3.5" /> ১৬২২২ এসএমএস কোড
-                                  </span>
-                                  <div className="flex items-center justify-between bg-white px-2 py-1 rounded border border-blue-200 font-mono">
-                                    <span>১ম: <strong>BPSC {drawerTrackingId}</strong></span>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCopyField(`BPSC ${drawerTrackingId}`, '১ম SMS')}
-                                      className="text-blue-700 font-semibold hover:underline text-[10px] cursor-pointer"
-                                    >
-                                      কপি
-                                    </button>
-                                  </div>
-                                  {drawerPassword && (
+                              {drawerTrackingId && (() => {
+                                const matchedJobForSms = jobs.find(j => j.id === inspectingApp.jobId || (inspectingApp.jobTitle && j.title && (j.title.includes(inspectingApp.jobTitle) || inspectingApp.jobTitle.includes(j.title))));
+                                const smsPrefix = (matchedJobForSms?.smsPrefix || '').trim().toUpperCase() || 'PREFIX';
+                                return (
+                                  <div className="p-2.5 bg-blue-50 rounded-lg border border-blue-200 text-[11px] space-y-1.5">
+                                    <span className="font-semibold text-blue-900 flex items-center gap-1.5">
+                                      <Smartphone className="w-3.5 h-3.5" /> ১৬২২২ এসএমএস কোড {smsPrefix === 'PREFIX' && <span className="text-amber-700 font-normal">(সার্কুলার থেকে প্রিফিক্স যাচাই করুন)</span>}
+                                    </span>
                                     <div className="flex items-center justify-between bg-white px-2 py-1 rounded border border-blue-200 font-mono">
-                                      <span>২য়: <strong>BPSC YES {drawerPassword}</strong></span>
+                                      <span>১ম: <strong>{smsPrefix} {drawerTrackingId}</strong></span>
                                       <button
                                         type="button"
-                                        onClick={() => handleCopyField(`BPSC YES ${drawerPassword}`, '২য় SMS')}
+                                        onClick={() => handleCopyField(`${smsPrefix} ${drawerTrackingId}`, '১ম SMS')}
                                         className="text-blue-700 font-semibold hover:underline text-[10px] cursor-pointer"
                                       >
                                         কপি
                                       </button>
                                     </div>
-                                  )}
-                                </div>
-                              )}
+                                    {drawerPassword && (
+                                      <div className="flex items-center justify-between bg-white px-2 py-1 rounded border border-blue-200 font-mono">
+                                        <span>২য়: <strong>{smsPrefix} YES {drawerPassword}</strong></span>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleCopyField(`${smsPrefix} YES ${drawerPassword}`, '২য় SMS')}
+                                          className="text-blue-700 font-semibold hover:underline text-[10px] cursor-pointer"
+                                        >
+                                          কপি
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </div>
                           )}
 
@@ -4797,13 +4566,12 @@ function AdminContent() {
 
                       <button
                         type="button"
-                        onClick={() => {
-                          showAlert(`নির্বাচিত ${selectedDocAppIds.length} জন প্রার্থীর জন্য হোয়াটসঅ্যাপ ডেলিভারি কিউ চালু করা হয়েছে।`);
-                        }}
-                        className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
+                        disabled
+                        title="বাল্ক হোয়াটসঅ্যাপ API এখনো কনফিগার করা হয়নি — প্রতিটি কার্ডের WhatsApp বাটন ব্যবহার করুন"
+                        className="px-4 py-1.5 bg-slate-700 text-slate-300 rounded-xl flex items-center gap-1.5 cursor-not-allowed opacity-70"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                        <span>একসাথে হোয়াটসঅ্যাপ ডাউনলোড নোটিশ পাঠান</span>
+                        <span>বাল্ক হোয়াটসঅ্যাপ (API সংযুক্ত নয়)</span>
                       </button>
                     </div>
                   </div>
@@ -5984,11 +5752,9 @@ function AdminContent() {
           {/* TAB 13: COMMUNICATIONS -> SMS GATEWAY & NOTIFICATIONS HUB */}
           {(activeTab === 'notifications' || activeTab === 'sms-status' || activeTab === 'templates-delivery') && (
             <div className="space-y-4">
-              <SmsNotificationsManagement 
-                activeTab={activeTab} 
-                onTabChange={handleTabChange} 
-                candidates={candidates} 
-                applications={applications} 
+              <SmsNotificationsManagement
+                activeTab={activeTab}
+                onTabChange={handleTabChange}
               />
             </div>
           )}
@@ -6171,7 +5937,7 @@ function AdminContent() {
                 <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col justify-between">
                   <span className="text-xs font-bold text-emerald-800">ডিজিটাল ওয়ালেট ব্যালেন্স</span>
                   <div className="text-2xl font-black text-emerald-900 mt-1">
-                    ৳{toBanglaNumber(profileModalCandidate.walletBalance || 450)}
+                    ৳{toBanglaNumber(profileModalCandidate.walletBalance ?? 0)}
                   </div>
                   <span className="text-[10px] text-emerald-700 font-bold mt-1 inline-flex items-center gap-1"><Check className="w-3 h-3" /> স্বয়ংক্রিয় ফি কর্তনের জন্য প্রস্তুত</span>
                 </div>
@@ -6461,33 +6227,33 @@ function AdminContent() {
         const permAddr = cand?.permanentAddressDetails || {};
 
         const rawAddress = cand?.address || cand?.presentAddress || '';
-        const rawDistrict = pAddr.district || cand?.district || quickCopierApp.candidateDistrict || 'DHAKA';
-        const district = normalizeToEnglishDistrict(rawDistrict);
-        const division = normalizeToEnglishDivision(pAddr.division || cand?.division || getDivisionForDistrict(district));
-        const father = (pAddr.careOf || cand?.fatherName || 'MD. ABDUR RAHMAN').toUpperCase();
-        const fatherBn = cand?.fatherNameBn || 'মোঃ আব্দুর রহমান';
-        const mother = cand?.motherName || 'FATEMA BEGUM';
-        const motherBn = cand?.motherNameBn || 'মোসাঃ ফাতেমা বেগম';
-        
-        // Ensure Real Unmasked NID (No asterisks)
-        let nid = cand?.nid || '19952692518000214';
-        if (nid.includes('*')) {
-          nid = '5512345678901';
-        }
-        
+        const rawDistrict = pAddr.district || cand?.district || quickCopierApp.candidateDistrict || '';
+        const district = rawDistrict ? normalizeToEnglishDistrict(rawDistrict) : 'তথ্য নেই';
+        const division = (pAddr.division || cand?.division)
+          ? normalizeToEnglishDivision(pAddr.division || cand?.division)
+          : (rawDistrict ? normalizeToEnglishDivision(getDivisionForDistrict(district)) : 'তথ্য নেই');
+        const father = (pAddr.careOf || cand?.fatherName || 'তথ্য নেই').toUpperCase();
+        const fatherBn = cand?.fatherNameBn || 'তথ্য নেই';
+        const mother = cand?.motherName || 'তথ্য নেই';
+        const motherBn = cand?.motherNameBn || 'তথ্য নেই';
+
+        // Never fabricate fake NID numbers — surface missing/masked state clearly
+        const rawNid = cand?.nid ? String(cand.nid).trim() : '';
+        const nid = !rawNid ? 'তথ্য নেই' : rawNid.includes('*') ? `${rawNid} (মাস্কড — প্রোফাইল থেকে যাচাই করুন)` : rawNid;
+
         // NID Card Documents (Front & Back)
         const nidFront = cand?.nidFrontUrl || cand?.documents?.find((d: any) => d.type === 'nid_front')?.dataUrl || cand?.documents?.find((d: any) => d.type === 'nid_front')?.fileUrl;
         const nidBack = cand?.nidBackUrl || cand?.documents?.find((d: any) => d.type === 'nid_back')?.dataUrl || cand?.documents?.find((d: any) => d.type === 'nid_back')?.fileUrl;
 
-        const dob = cand?.dob || cand?.dateOfBirth || '1998-05-14';
-        const email = cand?.email || `${appPhone || 'candidate'}@job-portal.moshiur.pro`;
-        const gender = cand?.gender || 'Male';
-        const religion = cand?.religion || 'Islam';
-        const quota = cand?.quota || 'সাধারণ (নন-কোটা)';
+        const dob = cand?.dob || cand?.dateOfBirth || 'তথ্য নেই';
+        const email = cand?.email || 'তথ্য নেই';
+        const gender = cand?.gender || 'তথ্য নেই';
+        const religion = cand?.religion || 'তথ্য নেই';
+        const quota = cand?.quota || 'তথ্য নেই';
 
-        // Smart Address Parser with direct profile field priority
+        // Smart Address Parser with direct profile field priority (no fake defaults)
         const postCodeMatch = rawAddress.match(/(\d{4}|[০-৯]{4})/);
-        const postCode = pAddr.postCode || (postCodeMatch ? postCodeMatch[1] : '১২১৬');
+        const postCode = pAddr.postCode || (postCodeMatch ? postCodeMatch[1] : 'তথ্য নেই');
         let upazilaThana = pAddr.upazilaThana || '';
         if (!upazilaThana) {
           const thanaMatches = ['মিরপুর', 'ধানমন্ডি', 'গুলশান', 'উত্তরা', 'মতিঝিল', 'মোহাম্মদপুর', 'বাড্ডা', 'খিলগাঁও', 'কোতোয়ালি', 'সাভার', 'যশোর', 'পাবনা', 'কুমিল্লা', 'ময়মনসিংহ'];
@@ -6497,23 +6263,23 @@ function AdminContent() {
               break;
             }
           }
-          if (!upazilaThana) upazilaThana = district !== 'ঢাকা' ? `${district} সদর` : 'মিরপুর';
+          if (!upazilaThana) upazilaThana = district !== 'তথ্য নেই' && district.toUpperCase() !== 'DHAKA' ? `${district} সদর` : 'তথ্য নেই';
         }
-        const postOffice = pAddr.postOffice || upazilaThana;
-        const villageRoad = pAddr.villageRoad || (rawAddress ? rawAddress.replace(postCode, '').trim().replace(/,\s*$/, '') : `বাসা ১২, রোড ৫, ${upazilaThana}, ${district}`);
+        const postOffice = pAddr.postOffice || (upazilaThana !== 'তথ্য নেই' ? upazilaThana : 'তথ্য নেই');
+        const villageRoad = pAddr.villageRoad || (rawAddress ? rawAddress.replace(postCode !== 'তথ্য নেই' ? postCode : '', '').trim().replace(/,\s*$/, '') : 'তথ্য নেই');
 
         // Permanent Address Fields (English / Teletalk Standard)
         const isSame = cand?.sameAsPresentAddress ?? true;
-        const permDistrict = isSame ? district : normalizeToEnglishDistrict(permAddr.district || district);
-        const permDivision = isSame ? division : normalizeToEnglishDivision(permAddr.division || getDivisionForDistrict(permDistrict));
-        const permThana = isSame ? upazilaThana : (permAddr.upazilaThana || upazilaThana);
-        const permPostOffice = isSame ? postOffice : (permAddr.postOffice || permThana);
-        const permPostCode = isSame ? postCode : (permAddr.postCode || postCode);
-        const permVillageRoad = isSame ? villageRoad : (permAddr.villageRoad || villageRoad);
-        const permCareOf = isSame ? father : (permAddr.careOf || father);
+        const permDistrict = isSame ? district : (permAddr.district ? normalizeToEnglishDistrict(permAddr.district) : 'তথ্য নেই');
+        const permDivision = isSame ? division : (permAddr.division ? normalizeToEnglishDivision(permAddr.division) : (permDistrict !== 'তথ্য নেই' ? normalizeToEnglishDivision(getDivisionForDistrict(permDistrict)) : 'তথ্য নেই'));
+        const permThana = isSame ? upazilaThana : (permAddr.upazilaThana || 'তথ্য নেই');
+        const permPostOffice = isSame ? postOffice : (permAddr.postOffice || 'তথ্য নেই');
+        const permPostCode = isSame ? postCode : (permAddr.postCode || 'তথ্য নেই');
+        const permVillageRoad = isSame ? villageRoad : (permAddr.villageRoad || 'তথ্য নেই');
+        const permCareOf = isSame ? father : (permAddr.careOf || 'তথ্য নেই');
 
-        const presentFull = rawAddress || `${villageRoad}, উপজেলা/থানা: ${upazilaThana}, জেলা: ${district}, বিভাগ: ${division}-${postCode}`;
-        const permanentFull = cand?.permanentAddress || (isSame ? presentFull : `${permVillageRoad}, উপজেলা/থানা: ${permThana}, জেলা: ${permDistrict}, বিভাগ: ${permDivision}-${permPostCode}`);
+        const presentFull = rawAddress || (villageRoad !== 'তথ্য নেই' ? `${villageRoad}, উপজেলা/থানা: ${upazilaThana}, জেলা: ${district}, বিভাগ: ${division}-${postCode}` : 'তথ্য নেই');
+        const permanentFull = cand?.permanentAddress || (isSame ? presentFull : (permVillageRoad !== 'তথ্য নেই' ? `${permVillageRoad}, উপজেলা/থানা: ${permThana}, জেলা: ${permDistrict}, বিভাগ: ${permDivision}-${permPostCode}` : 'তথ্য নেই'));
 
         const handleCopyMaster = () => {
           const masterText = `=== চাকরি সেবা জব ফরম ফিলাপ ডাটা ===
@@ -6642,36 +6408,48 @@ function AdminContent() {
                   <div className="p-2.5 bg-white border border-slate-200 rounded-xl flex items-center justify-between shadow-2xs">
                     <div>
                       <span className="font-bold text-slate-800 block text-xs">পাসপোর্ট সাইজ ছবি</span>
-                      <span className="text-[10px] text-slate-500 font-mono">৩০০ x ৩০০ px (১০০ KB)</span>
+                      <span className="text-[10px] text-slate-500 font-mono">
+                        {cand?.photoUrl ? '৩০০ x ৩০০ px (১০০ KB)' : 'আপলোড নেই'}
+                      </span>
                     </div>
-                    <a
-                      href={cand?.photoUrl || '/demo-photo.jpg'}
-                      download="candidate-photo-300x300.jpg"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2 py-1.5 bg-emerald-700 text-white rounded-lg text-[10px] font-bold hover:bg-emerald-800 flex items-center gap-1 transition-colors"
-                    >
-                      <Download className="w-3 h-3" />
-                      <span>ডাউনলোড</span>
-                    </a>
+                    {cand?.photoUrl ? (
+                      <a
+                        href={cand.photoUrl}
+                        download="candidate-photo-300x300.jpg"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2 py-1.5 bg-emerald-700 text-white rounded-lg text-[10px] font-bold hover:bg-emerald-800 flex items-center gap-1 transition-colors"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>ডাউনলোড</span>
+                      </a>
+                    ) : (
+                      <span className="px-2 py-1.5 bg-slate-100 text-slate-400 rounded-lg text-[10px] font-bold">তথ্য নেই</span>
+                    )}
                   </div>
 
                   {/* 2. Signature */}
                   <div className="p-2.5 bg-white border border-slate-200 rounded-xl flex items-center justify-between shadow-2xs">
                     <div>
                       <span className="font-bold text-slate-800 block text-xs">ডিজিটাল স্বাক্ষর</span>
-                      <span className="text-[10px] text-slate-500 font-mono">৩০০ x ৮০ px (৬০ KB)</span>
+                      <span className="text-[10px] text-slate-500 font-mono">
+                        {cand?.signatureUrl ? '৩০০ x ৮০ px (৬০ KB)' : 'আপলোড নেই'}
+                      </span>
                     </div>
-                    <a
-                      href={cand?.signatureUrl || '/demo-signature.png'}
-                      download="candidate-signature-300x80.png"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2 py-1.5 bg-emerald-700 text-white rounded-lg text-[10px] font-bold hover:bg-emerald-800 flex items-center gap-1 transition-colors"
-                    >
-                      <Download className="w-3 h-3" />
-                      <span>ডাউনলোড</span>
-                    </a>
+                    {cand?.signatureUrl ? (
+                      <a
+                        href={cand.signatureUrl}
+                        download="candidate-signature-300x80.png"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2 py-1.5 bg-emerald-700 text-white rounded-lg text-[10px] font-bold hover:bg-emerald-800 flex items-center gap-1 transition-colors"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>ডাউনলোড</span>
+                      </a>
+                    ) : (
+                      <span className="px-2 py-1.5 bg-slate-100 text-slate-400 rounded-lg text-[10px] font-bold">তথ্য নেই</span>
+                    )}
                   </div>
 
                   {/* 3. NID Card Front */}
@@ -6898,10 +6676,16 @@ function AdminContent() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
-                      {(quickCopierApp.submittedEducation || cand?.education || [
-                        { level: 'এসএসসি / সমমান', boardOrUni: 'ঢাকা', roll: '148209', reg: '110293', year: '2014', result: '5.00' },
-                        { level: 'এইচএসসি / সমমান', boardOrUni: 'ঢাকা', roll: '119402', reg: '110293', year: '2016', result: '4.83' },
-                      ]).map((edu: any, idx: number) => (
+                      {((quickCopierApp.submittedEducation || cand?.education) && (quickCopierApp.submittedEducation || cand?.education).length > 0
+                        ? (quickCopierApp.submittedEducation || cand?.education)
+                        : []
+                      ).length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-4 px-2.5 text-center text-slate-400">
+                            শিক্ষাগত যোগ্যতার তথ্য নেই
+                          </td>
+                        </tr>
+                      ) : (quickCopierApp.submittedEducation || cand?.education).map((edu: any, idx: number) => (
                         <tr key={idx} className="hover:bg-slate-50 transition-colors">
                           <td className="py-2 px-2.5 font-bold text-slate-900">{edu.level || edu.degree}</td>
                           <td className="py-2 px-2.5 text-slate-700">{edu.boardOrUni}</td>
