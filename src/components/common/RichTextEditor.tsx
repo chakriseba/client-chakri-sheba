@@ -97,13 +97,15 @@ export default function RichTextEditor({
 
   // Close popovers on outside click
   useEffect(() => {
-    if (!showTableMenu && !showImageUrlPrompt) return;
+    if (!showTableMenu && !showImageUrlPrompt && !showPdfUrlPrompt) return;
     const close = () => {
       setShowTableMenu(false);
+      setShowImageUrlPrompt(false);
+      setShowPdfUrlPrompt(false);
     };
     window.addEventListener('click', close);
     return () => window.removeEventListener('click', close);
-  }, [showTableMenu, showImageUrlPrompt]);
+  }, [showTableMenu, showImageUrlPrompt, showPdfUrlPrompt]);
 
   const getEditor = useCallback(() => {
     return quillRef.current?.getEditor?.() || null;
@@ -323,9 +325,11 @@ export default function RichTextEditor({
 
           <button
             type="button"
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
               setShowImageUrlPrompt((prev) => !prev);
               setShowPdfUrlPrompt(false);
+              setShowTableMenu(false);
             }}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:border-emerald-500 hover:text-emerald-700 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
           >
@@ -352,9 +356,11 @@ export default function RichTextEditor({
 
           <button
             type="button"
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
               setShowPdfUrlPrompt((prev) => !prev);
               setShowImageUrlPrompt(false);
+              setShowTableMenu(false);
             }}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:border-emerald-500 hover:text-emerald-700 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
           >
@@ -466,7 +472,10 @@ export default function RichTextEditor({
       </div>
 
       {showImageUrlPrompt && (
-        <div className="flex items-center gap-2 p-2.5 bg-emerald-50/70 border border-emerald-200 rounded-xl">
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="flex items-center gap-2 p-2.5 bg-emerald-50/70 border border-emerald-200 rounded-xl"
+        >
           <ImagePlus className="w-4 h-4 text-emerald-700 shrink-0" />
           <input
             type="url"
@@ -499,7 +508,10 @@ export default function RichTextEditor({
       )}
 
       {showPdfUrlPrompt && (
-        <div className="flex flex-wrap items-center gap-2 p-2.5 bg-rose-50/70 border border-rose-200 rounded-xl">
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="flex flex-wrap items-center gap-2 p-2.5 bg-rose-50/70 border border-rose-200 rounded-xl"
+        >
           <FileText className="w-4 h-4 text-rose-700 shrink-0" />
           <input
             type="text"
