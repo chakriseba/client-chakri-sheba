@@ -1,17 +1,18 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import AdminSidebar, { ADMIN_NAV_ITEMS } from '@/components/admin_components/layout/AdminSidebar';
+import AdminSidebar from '@/components/admin_components/layout/AdminSidebar';
 import AdminHeader from '@/components/admin_components/layout/AdminHeader';
 import AdminGlobalSearchModal from '@/components/admin_components/AdminGlobalSearchModal';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
   activeTab: string;
-  onSelectTab: (tabId: string) => void;
+  onSelectTab: (tabId: string, detailId?: string) => void;
   onLogout?: () => void;
   adminEmail?: string;
   adminName?: string;
+  unreadNotificationsCount?: number;
 }
 
 export default function AdminLayout({
@@ -20,7 +21,8 @@ export default function AdminLayout({
   onSelectTab,
   onLogout,
   adminEmail,
-  adminName
+  adminName,
+  unreadNotificationsCount = 0
 }: AdminLayoutProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -71,6 +73,8 @@ export default function AdminLayout({
           onSelectTab={onSelectTab}
           onLogout={onLogout}
           adminName={adminName}
+          adminEmail={adminEmail}
+          unreadNotificationsCount={unreadNotificationsCount}
         />
 
         {/* Page Content Body */}
@@ -84,7 +88,7 @@ export default function AdminLayout({
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         onNavigate={(tab, detailId) => {
-          onSelectTab(tab);
+          onSelectTab(tab, detailId);
           setIsSearchOpen(false);
         }}
       />
