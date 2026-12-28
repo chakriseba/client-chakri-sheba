@@ -341,11 +341,6 @@ export default async function OrganizationDetailPage({ params }: PageProps) {
                         <span className="bg-slate-100 text-slate-700 border border-slate-200 text-[11px] sm:text-xs font-medium px-2.5 py-0.5 rounded-md">
                           {job.grade || '৯ম গ্রেড'}
                         </span>
-                        {hasPositions && (
-                          <span className="bg-slate-100 text-slate-700 border border-slate-200 text-[11px] sm:text-xs font-medium px-2.5 py-0.5 rounded-md">
-                            {toBn(positionsCount)} টি ভিন্ন পদ
-                          </span>
-                        )}
                       </div>
 
                       <div className="bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-0.5 rounded-md text-xs font-semibold shrink-0">

@@ -73,16 +73,9 @@ export default function JobCard({ job, isExpanded, onTogglePositions }: JobCardP
           <span className="bg-slate-100 text-slate-800 text-[12px] sm:text-xs font-normal px-2 py-0.5 rounded-md border border-slate-200 whitespace-nowrap">
             {job.categoryLabel || (job as any).category?.titleBn || 'সরকারি'}
           </span>
-          {job.positions && job.positions.length > 1 ? (
-            <span className="bg-slate-100 text-slate-800 text-[12px] sm:text-xs font-normal px-2 py-0.5 rounded-md border border-slate-200 flex items-center gap-1 whitespace-nowrap">
-              <Layers className="w-3 h-3 text-slate-600" />
-              <span>{toBanglaNumber(job.positions.length)}টি ভিন্ন পদ {safeGrade ? `(${safeGrade})` : ''}</span>
-            </span>
-          ) : (
-            <span className="bg-slate-100 text-slate-800 text-[12px] sm:text-xs font-normal px-2 py-0.5 rounded-md border border-slate-200 whitespace-nowrap">
-              {safeGrade || 'সরকারি গ্রেড'}
-            </span>
-          )}
+          <span className="bg-slate-100 text-slate-800 text-[12px] sm:text-xs font-normal px-2 py-0.5 rounded-md border border-slate-200 whitespace-nowrap">
+            {safeGrade || 'সরকারি গ্রেড'}
+          </span>
           <span className="bg-slate-100 text-slate-800 text-[12px] sm:text-xs font-normal px-2 py-0.5 rounded-md border border-slate-200 flex items-center gap-1 whitespace-nowrap">
             <Users className="w-3 h-3 text-slate-600" />
             {toBanglaNumber((job as any).totalPositions || job.totalPosts || 1)} টি পদ
