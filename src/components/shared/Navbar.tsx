@@ -538,7 +538,7 @@ export default function Navbar({ initialSettings }: { initialSettings?: any } = 
             {navItems.slice(0, visibleCount).map((item) => {
               const hasDropdown = Boolean(item.dropdown && item.dropdown.length > 0);
               const isCurrentOpen = activeDropdown === item.id;
-              const isActive = (item.href === '/' && pathname === '/') || (item.href !== '/' && pathname.startsWith(item.href));
+              const isActive = (item.href === '/' && pathname === '/') || (item.href !== '/' && (pathname || '').startsWith(item.href));
 
               return (
                 <div 
@@ -863,13 +863,21 @@ export default function Navbar({ initialSettings }: { initialSettings?: any } = 
               >
                 লগইন
               </Link>
-            ) : (
+            ) : auth.role === 'candidate' ? (
               <Link 
                 href="/dashboard"
                 className="bg-slate-100 text-slate-800 px-2.5 py-1.5 rounded-[7px] text-xs font-semibold flex items-center gap-1 border border-slate-200"
               >
                 <Wallet className="w-3.5 h-3.5 text-slate-600" />
                 <span>৳{toBanglaNumber(walletBalance)}</span>
+              </Link>
+            ) : (
+              <Link 
+                href="/admin"
+                className="bg-slate-900 text-white px-2.5 py-1.5 rounded-[7px] text-xs font-semibold flex items-center gap-1"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-slate-300" />
+                <span>অ্যাডমিন</span>
               </Link>
             )}
 
@@ -977,9 +985,11 @@ export default function Navbar({ initialSettings }: { initialSettings?: any } = 
 
           {/* Mobile Bottom Actions (WhatsApp + Guest Buttons / User Widgets) */}
           <div className="pt-4 space-y-2">
-            {platformSettings?.general?.guestButtons?.showWhatsApp !== false && platformSettings?.general?.whatsappNumber && (
+            {platformSettings?.general?.guestButtons?.showWhatsApp !== false &&
+              platformSettings?.general?.whatsappNumber &&
+              String(platformSettings.general.whatsappNumber).replace(/\D/g, '') && (
               <a
-                href={`https://wa.me/${platformSettings.general.whatsappNumber}`}
+                href={`https://wa.me/${String(platformSettings.general.whatsappNumber).replace(/\D/g, '')}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-2.5 border border-slate-200 bg-slate-50 text-slate-800 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 hover:bg-slate-100 transition-colors"
@@ -1051,14 +1061,16 @@ export default function Navbar({ initialSettings }: { initialSettings?: any } = 
                   <Briefcase className="w-4 h-4" />
                   <span>আমার ড্যাশবোর্ড</span>
                 </Link>
-                <Link
-                  href="/dashboard/wallet"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="w-full py-2 bg-slate-100 text-slate-800 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 border border-slate-200"
-                >
-                  <Wallet className="w-4 h-4 text-slate-600" />
-                  <span>ওয়ালেট ব্যালেন্স: ৳{toBanglaNumber(walletBalance)}</span>
-                </Link>
+                {auth.role === 'candidate' && (
+                  <Link
+                    href="/dashboard/wallet"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full py-2 bg-slate-100 text-slate-800 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 border border-slate-200"
+                  >
+                    <Wallet className="w-4 h-4 text-slate-600" />
+                    <span>ওয়ালেট ব্যালেন্স: ৳{toBanglaNumber(walletBalance)}</span>
+                  </Link>
+                )}
                 <button
                   onClick={handleLogout}
                   className="w-full py-2 text-rose-600 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 hover:bg-rose-50 border border-rose-200"
