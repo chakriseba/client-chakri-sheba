@@ -22,6 +22,7 @@ import {
   ExternalLink,
   Search
 } from 'lucide-react';
+import { usePlatformSettings, getPlatformContacts } from '@/hooks/usePlatformQueries';
 
 export interface PolicySection {
   id: string;
@@ -56,11 +57,14 @@ export default function PolicyLayout({
   badge = 'সরকারি ও আন্তর্জাতিক মানদণ্ডের আইনি পলিসি',
   title,
   subtitle,
-  lastUpdated = '০৯ নভেম্বর ২০২৬ • সংস্করণ ২.৪',
+  lastUpdated,
   version = 'v2.4 (Open Data Compliance)',
   sections,
   importantNotice
 }: PolicyLayoutProps) {
+  const { data: platformSettings } = usePlatformSettings();
+  const contacts = getPlatformContacts(platformSettings);
+  const contactEmail = contacts.contactEmail || '';
   const [activeSection, setActiveSection] = useState<string>(sections[0]?.id || '');
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -90,7 +94,7 @@ export default function PolicyLayout({
     <div className="min-h-screen bg-slate-50 text-slate-800 pb-20">
       
       {/* 1. Breadcrumbs */}
-      <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
         <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-500">
           <Link href="/" className="hover:text-emerald-700 transition-colors">হোম</Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
@@ -100,7 +104,7 @@ export default function PolicyLayout({
         </div>
       </div>
 
-      <div className="max-w-10/12 mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         
         {/* 2. Centralized Policy Navigation Pills */}
         <div className="bg-white rounded-3xl border border-slate-200 p-3 sm:p-4 shadow-xs">
@@ -169,10 +173,12 @@ export default function PolicyLayout({
           </div>
 
           <div className="flex flex-wrap items-center gap-y-2 gap-x-6 text-xs text-slate-500 bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
-            <div>
-              <span className="font-semibold text-slate-700">সর্বশেষ কার্যকর: </span>
-              <span>{lastUpdated}</span>
-            </div>
+            {lastUpdated && (
+              <div>
+                <span className="font-semibold text-slate-700">সর্বশেষ কার্যকর: </span>
+                <span>{lastUpdated}</span>
+              </div>
+            )}
             <div>
               <span className="font-semibold text-slate-700">স্ট্যাটাস: </span>
               <span className="text-emerald-700 font-bold">অনুমোদিত ও সক্রিয়</span>
@@ -281,13 +287,15 @@ export default function PolicyLayout({
                   <Headphones className="w-3.5 h-3.5" />
                   <span>হেল্পডেস্কে টিকিট খুলুন</span>
                 </Link>
-                <a
-                  href="mailto:legal@job-portal.moshiur.pro"
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl transition-all flex items-center gap-1.5"
-                >
-                  <Mail className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>legal@job-portal.moshiur.pro</span>
-                </a>
+                {contactEmail && (
+                  <a
+                    href={`mailto:${contactEmail}`}
+                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl transition-all flex items-center gap-1.5"
+                  >
+                    <Mail className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{contactEmail}</span>
+                  </a>
+                )}
               </div>
             </div>
 
