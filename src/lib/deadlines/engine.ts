@@ -14,6 +14,24 @@ import {
 import { BangladeshDateHelper, BST_OFFSET_MS } from '../feeds/timezone';
 import { JobCircular } from '@/types';
 
+const HISTORICAL_REF_RE = /(আগের|পূর্বের|পূর্বেকার|সাবেক|previous)\s*(বিজ্ঞপ্তি|সার্কুলার|নিয়োগ|নিয়োগ|নোটিশ|circular)/i;
+const CANCELLED_EXACT_RE = /^(?:নিয়োগ\s*|নিয়োগ\s*|বিজ্ঞপ্তি\s*|আবেদন\s*|সার্কুলার\s*|কার্যক্রম\s*)?(?:বাতিল|বাতিলকৃত|cancelled|canceled)(?:$|[\s।,!:-]|করা|হয়েছে|হয়েছে)/i;
+const CANCELLED_PHRASE_RE = /(?:এই\s*)?(?:নিয়োগ|নিয়োগ|বিজ্ঞপ্তি|আবেদন|সার্কুলার|কার্যক্রম)(?:টি|সমূহ)?\s*(?:সম্পূর্ণ(?:ভাবে)?\s*)?(?:বাতিল|বাতিলকৃত)/i;
+const SUSPENDED_EXACT_RE = /^(?:নিয়োগ\s*|নিয়োগ\s*|বিজ্ঞপ্তি\s*|আবেদন\s*|সার্কুলার\s*|কার্যক্রম\s*)?(?:স্থগিত|স্থগিতাদেশ|suspended|postponed)(?:$|[\s।,!:-]|করা|হয়েছে|হয়েছে|রাখা)/i;
+const SUSPENDED_PHRASE_RE = /(?:এই\s*)?(?:নিয়োগ|নিয়োগ|বিজ্ঞপ্তি|আবেদন|সার্কুলার|কার্যক্রম)(?:টি|সমূহ)?\s*(?:সাময়িক(?:ভাবে)?\s*|সাময়িক(?:ভাবে)?\s*)?(?:স্থগিত|স্থগিতাদেশ)/i;
+
+function isDeadlineTextCancelled(text: string): boolean {
+  const t = text.trim();
+  if (!t || HISTORICAL_REF_RE.test(t)) return false;
+  return CANCELLED_EXACT_RE.test(t) || CANCELLED_PHRASE_RE.test(t);
+}
+
+function isDeadlineTextSuspended(text: string): boolean {
+  const t = text.trim();
+  if (!t || HISTORICAL_REF_RE.test(t)) return false;
+  return SUSPENDED_EXACT_RE.test(t) || SUSPENDED_PHRASE_RE.test(t);
+}
+
 export class CentralDeadlineEngine {
   /**
    * Converts English digits to Bengali digits
@@ -51,8 +69,8 @@ export class CentralDeadlineEngine {
     const trimmed = text.trim();
     const lower = trimmed.toLowerCase();
 
-    // 1. Check for immediate cancellation or suspension hints
-    if (lower.includes('বাতিল') || lower.includes('cancelled') || lower.includes('বাতিলকৃত')) {
+    // 1. Check for immediate cancellation or suspension hints (avoid false positives like "আগের বিজ্ঞপ্তি বাতিল...")
+    if (isDeadlineTextCancelled(trimmed)) {
       return {
         originalText: trimmed,
         deadlineDate: '',
@@ -63,7 +81,7 @@ export class CentralDeadlineEngine {
       };
     }
 
-    if (lower.includes('স্থগিত') || lower.includes('suspended') || lower.includes('স্থগিতাদেশ')) {
+    if (isDeadlineTextSuspended(trimmed)) {
       return {
         originalText: trimmed,
         deadlineDate: '',
@@ -78,7 +96,7 @@ export class CentralDeadlineEngine {
     let deadlineTime: string | undefined = undefined;
     let hasExplicitTime = false;
 
-    // Pattern: বিকাল ৫:০০, সন্ধ্যা ৬টা, রাত ১১:৫৯, সকাল ১০:৩০
+    // Pattern: বিকাল ৫:০০, দুপুর ১টা/২টা, সন্ধ্যা ৬টা, রাত ১১:৫৯, রাত ১২:০০, সকাল ১০:৩০
     const timeMatch24 = BangladeshDateHelper.toEnDigits(trimmed).match(/(\d{1,2}):(\d{2})/);
     const timeMatchBn = trimmed.match(/(সকাল|দুপুর|বিকাল|সন্ধ্যা|রাত)\s*([০-৯\d]{1,2})(?::([০-৯\d]{2}))?/);
 
@@ -87,14 +105,18 @@ export class CentralDeadlineEngine {
       let hour = Number(BangladeshDateHelper.toEnDigits(timeMatchBn[2]));
       const minute = timeMatchBn[3] ? Number(BangladeshDateHelper.toEnDigits(timeMatchBn[3])) : 0;
 
-      if ((period === 'বিকাল' || period === 'সন্ধ্যা' || period === 'রাত') && hour < 12) {
+      if (period === 'দুপুর' && hour >= 1 && hour <= 5) {
         hour += 12;
-      } else if (period === 'সকাল' && hour === 12) {
+      } else if ((period === 'বিকাল' || period === 'সন্ধ্যা' || period === 'রাত') && hour < 12) {
+        hour += 12;
+      } else if ((period === 'সকাল' || period === 'রাত') && hour === 12) {
         hour = 0;
       }
 
-      deadlineTime = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-      hasExplicitTime = true;
+      if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+        deadlineTime = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+        hasExplicitTime = true;
+      }
     } else if (timeMatch24) {
       const h = Number(timeMatch24[1]);
       const m = Number(timeMatch24[2]);
@@ -171,7 +193,7 @@ export class CentralDeadlineEngine {
 
     const isCancelled = rawLifecycle?.toUpperCase() === 'CANCELLED' || 
                         rawJobStatus?.toUpperCase() === 'CANCELLED' || 
-                        rawDeadlineText.includes('বাতিল');
+                        isDeadlineTextCancelled(rawDeadlineText);
 
     if (isCancelled) {
       return {
@@ -191,7 +213,7 @@ export class CentralDeadlineEngine {
 
     const isSuspended = rawLifecycle?.toUpperCase() === 'SUSPENDED' || 
                         rawJobStatus?.toUpperCase() === 'SUSPENDED' || 
-                        rawDeadlineText.includes('স্থগিত');
+                        isDeadlineTextSuspended(rawDeadlineText);
 
     if (isSuspended) {
       return {
@@ -218,34 +240,47 @@ export class CentralDeadlineEngine {
         }
       : this.parseDeadline(job.deadline || '', refDate);
 
-    const deadlineDate = parsed.deadlineDate;
+    const deadlineDate = parsed.deadlineDate ? (BangladeshDateHelper.parseToIsoDate(parsed.deadlineDate) || '') : '';
     const deadlineTime = parsed.deadlineTime;
     const hasExactTime = Boolean(deadlineTime);
 
+    const unknownDeadlineResult: DeadlineEvaluationResult = {
+      status: 'UNKNOWN',
+      lifecycleStatus: 'ACTIVE',
+      labelBn: 'শেষ তারিখ যাচাই করা হচ্ছে',
+      daysRemaining: 0,
+      formattedCountdownBn: 'শেষ তারিখ যাচাইাধীন',
+      isClosed: false,
+      isClosingSoon: false,
+      isClosingToday: false,
+      hasExactTime: false,
+      badgeColor: 'bg-slate-100 text-slate-700 border-slate-200',
+      authoritativeDeadlineDate: ''
+    };
+
     if (!deadlineDate) {
-      return {
-        status: 'UNKNOWN',
-        lifecycleStatus: 'ACTIVE',
-        labelBn: 'শেষ তারিখ যাচাই করা হচ্ছে',
-        daysRemaining: 0,
-        formattedCountdownBn: 'শেষ তারিখ যাচাইাধীন',
-        isClosed: false,
-        isClosingSoon: false,
-        isClosingToday: false,
-        hasExactTime: false,
-        badgeColor: 'bg-slate-100 text-slate-700 border-slate-200',
-        authoritativeDeadlineDate: ''
-      };
+      return unknownDeadlineResult;
     }
 
     // 3. Calendar Days Difference in Asia/Dhaka
     const todayParts = todayIso.split('-').map(Number);
     const deadlineParts = deadlineDate.split('-').map(Number);
+    if (
+      deadlineParts.length !== 3 ||
+      deadlineParts.some((n) => !Number.isFinite(n)) ||
+      todayParts.length !== 3 ||
+      todayParts.some((n) => !Number.isFinite(n))
+    ) {
+      return unknownDeadlineResult;
+    }
 
     const todayDateObj = new Date(Date.UTC(todayParts[0], todayParts[1] - 1, todayParts[2]));
     const deadlineDateObj = new Date(Date.UTC(deadlineParts[0], deadlineParts[1] - 1, deadlineParts[2]));
     const diffMs = deadlineDateObj.getTime() - todayDateObj.getTime();
     const calendarDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+    if (!Number.isFinite(calendarDays)) {
+      return unknownDeadlineResult;
+    }
 
     // 4. Exact Time Difference (if specified)
     let hoursRemaining: number | undefined = undefined;
