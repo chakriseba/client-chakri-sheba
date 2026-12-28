@@ -154,7 +154,13 @@ export class JobFeedEngine {
         feedTitleEn = 'Job Circulars Closing Soon';
 
         filtered = filtered.filter((j) => {
-          return BangladeshDateHelper.isClosingSoon(j.daysRemaining, threshold);
+          const st = String((j as any).status || '').toUpperCase();
+          if (st === 'EXPIRED' || st === 'CLOSED' || st === 'CANCELLED') return false;
+          return (
+            typeof j.daysRemaining === 'number' &&
+            Number.isFinite(j.daysRemaining) &&
+            BangladeshDateHelper.isClosingSoon(j.daysRemaining, threshold)
+          );
         });
         break;
       }
@@ -260,9 +266,22 @@ export class JobFeedEngine {
 
     if (options.status && options.status !== 'all') {
       if (options.status === 'open') {
-        filtered = filtered.filter((j) => j.daysRemaining > 0);
+        filtered = filtered.filter((j) => {
+          const st = String((j as any).status || '').toUpperCase();
+          if (st === 'EXPIRED' || st === 'CLOSED' || st === 'CANCELLED') return false;
+          return typeof j.daysRemaining === 'number' && Number.isFinite(j.daysRemaining) && j.daysRemaining >= 0;
+        });
       } else if (options.status === 'closing_soon') {
-        filtered = filtered.filter((j) => j.daysRemaining >= 0 && j.daysRemaining <= 3);
+        filtered = filtered.filter((j) => {
+          const st = String((j as any).status || '').toUpperCase();
+          if (st === 'EXPIRED' || st === 'CLOSED' || st === 'CANCELLED') return false;
+          return (
+            typeof j.daysRemaining === 'number' &&
+            Number.isFinite(j.daysRemaining) &&
+            j.daysRemaining >= 0 &&
+            j.daysRemaining <= 3
+          );
+        });
       }
     }
 
@@ -281,11 +300,26 @@ export class JobFeedEngine {
       }
 
       if (sortBy === 'deadline_soon') {
-        return (a.daysRemaining || 0) - (b.daysRemaining || 0);
+        const aOpen = typeof a.daysRemaining === 'number' && Number.isFinite(a.daysRemaining) && a.daysRemaining >= 0;
+        const bOpen = typeof b.daysRemaining === 'number' && Number.isFinite(b.daysRemaining) && b.daysRemaining >= 0;
+        if (aOpen && !bOpen) return -1;
+        if (!aOpen && bOpen) return 1;
+        if (!aOpen && !bOpen) {
+          const aNum = typeof a.daysRemaining === 'number' && Number.isFinite(a.daysRemaining) ? a.daysRemaining : Number.NEGATIVE_INFINITY;
+          const bNum = typeof b.daysRemaining === 'number' && Number.isFinite(b.daysRemaining) ? b.daysRemaining : Number.NEGATIVE_INFINITY;
+          if (aNum === bNum) return 0;
+          return bNum - aNum;
+        }
+        return a.daysRemaining - b.daysRemaining;
       }
 
       if (sortBy === 'deadline_later') {
-        return (b.daysRemaining || 0) - (a.daysRemaining || 0);
+        const aValid = typeof a.daysRemaining === 'number' && Number.isFinite(a.daysRemaining);
+        const bValid = typeof b.daysRemaining === 'number' && Number.isFinite(b.daysRemaining);
+        if (aValid && !bValid) return -1;
+        if (!aValid && bValid) return 1;
+        if (!aValid && !bValid) return 0;
+        return b.daysRemaining - a.daysRemaining;
       }
 
       if (sortBy === 'oldest') {
@@ -298,16 +332,20 @@ export class JobFeedEngine {
       const isoA = BangladeshDateHelper.parseToIsoDate((a as any).publishedAt || a.publishedDate);
       const isoB = BangladeshDateHelper.parseToIsoDate((b as any).publishedAt || b.publishedDate);
       
-      const pubTimeA = isoA ? new Date(isoA).getTime() : 0;
-      const pubTimeB = isoB ? new Date(isoB).getTime() : 0;
+      const rawPubTimeA = isoA ? new Date(isoA).getTime() : 0;
+      const rawPubTimeB = isoB ? new Date(isoB).getTime() : 0;
+      const pubTimeA = Number.isFinite(rawPubTimeA) ? rawPubTimeA : 0;
+      const pubTimeB = Number.isFinite(rawPubTimeB) ? rawPubTimeB : 0;
       
       if (pubTimeB !== pubTimeA) {
         return pubTimeB - pubTimeA;
       }
 
       // Tie breaker: compare createdAt if available
-      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      const rawTimeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const rawTimeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      const timeA = Number.isFinite(rawTimeA) ? rawTimeA : 0;
+      const timeB = Number.isFinite(rawTimeB) ? rawTimeB : 0;
       if (timeB !== timeA) {
         return timeB - timeA;
       }
