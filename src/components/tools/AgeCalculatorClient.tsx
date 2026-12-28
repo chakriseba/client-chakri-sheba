@@ -18,10 +18,48 @@ function toBn(value: number | string): string {
   return String(value).replace(/\d/g, (d) => digits[Number(d)]);
 }
 
+function parseFlexibleDate(dateStr: string): Date | null {
+  if (!dateStr) return null;
+  const isoMatch = dateStr.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const month = Number(isoMatch[2]) - 1;
+    const day = Number(isoMatch[3]);
+    const d = new Date(year, month, day);
+    if (d.getFullYear() === year && d.getMonth() === month && d.getDate() === day) {
+      return d;
+    }
+    return null;
+  }
+  const dmyMatch = dateStr.trim().match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmyMatch) {
+    const day = Number(dmyMatch[1]);
+    const month = Number(dmyMatch[2]) - 1;
+    const year = Number(dmyMatch[3]);
+    const d = new Date(year, month, day);
+    if (d.getFullYear() === year && d.getMonth() === month && d.getDate() === day) {
+      return d;
+    }
+    return null;
+  }
+  const fallback = new Date(dateStr);
+  return isNaN(fallback.getTime()) ? null : fallback;
+}
+
+function getDhakaTodayIso(): string {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  return formatter.format(new Date());
+}
+
 function calculateExactAge(dobStr: string, targetStr: string) {
-  const dob = new Date(dobStr);
-  const target = new Date(targetStr);
-  if (isNaN(dob.getTime()) || isNaN(target.getTime()) || dob > target) {
+  const dob = parseFlexibleDate(dobStr);
+  const target = parseFlexibleDate(targetStr);
+  if (!dob || !target || dob > target) {
     return null;
   }
 
@@ -44,15 +82,15 @@ function calculateExactAge(dobStr: string, targetStr: string) {
 }
 
 export default function AgeCalculatorClient() {
-  const todayIso = new Date().toISOString().split('T')[0];
+  const todayIso = useMemo(() => getDhakaTodayIso(), []);
   const [dob, setDob] = useState('1998-06-15');
   const [cutoffDate, setCutoffDate] = useState(todayIso);
   const [quota, setQuota] = useState<'general' | 'freedom_fighter' | 'departmental'>('general');
 
   const age = useMemo(() => calculateExactAge(dob, cutoffDate), [dob, cutoffDate]);
 
-  const maxAgeLimit = quota === 'departmental' ? 35 : quota === 'freedom_fighter' ? 32 : 32;
-  const standardLimit = quota === 'departmental' ? 35 : 32;
+  const maxAgeLimit = quota === 'departmental' ? 35 : 32;
+  const standardLimit = maxAgeLimit;
   const isEligible = age !== null && age.years >= 18 && (age.years < maxAgeLimit || (age.years === maxAgeLimit && age.months === 0 && age.days === 0));
 
   return (
