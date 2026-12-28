@@ -14,7 +14,10 @@ interface Props {
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const params = await props.params;
-  const decodedDate = decodeURIComponent(params.date || '');
+  let decodedDate = params.date || '';
+  try {
+    decodedDate = decodeURIComponent(decodedDate);
+  } catch {}
   const parsedIso = BangladeshDateHelper.parseToIsoDate(decodedDate);
   if (!parsedIso) {
     return { title: 'তারিখ পাওয়া যায়নি | চাকরি সেবা' };
@@ -38,7 +41,10 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 
 export default async function DailyJobDatePage(props: Props) {
   const params = await props.params;
-  const decodedDate = decodeURIComponent(params.date || '');
+  let decodedDate = params.date || '';
+  try {
+    decodedDate = decodeURIComponent(decodedDate);
+  } catch {}
   const rawDate = decodedDate.toLowerCase().trim();
 
   const todayInfo = BangladeshDateHelper.getBangladeshTodayDate();
