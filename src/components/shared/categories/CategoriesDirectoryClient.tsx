@@ -138,7 +138,7 @@ export default function CategoriesDirectoryClient({
     <div className="space-y-8">
       {/* Hero Banner */}
       <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-10 shadow-xs border border-slate-800 relative overflow-hidden">
-        <div className="max-w-10/12 space-y-3 relative z-10">
+        <div className="max-w-4xl space-y-3 relative z-10">
 
           <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight">
             সকল চাকরির ক্যাটাগরি ও নিয়োগ সেক্টরসমূহ
