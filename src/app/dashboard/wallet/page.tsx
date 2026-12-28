@@ -424,10 +424,11 @@ export default function WalletPage() {
                   method === 'bKash' ? 'bg-pink-50 border-pink-400 text-pink-900 shadow-2xs font-black' : 'bg-slate-50 border-slate-200 text-slate-600'
                 }`}
               >
-                <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
-                  <rect width="24" height="24" rx="6" fill="#E2136E" />
-                  <path d="M12.5 5.5L7.5 11.5h4.2l-1.4 7L16.5 12h-4.1l.1-6.5z" fill="#FFFFFF" />
-                </svg>
+                <img
+                  src="/images/payments/Bkash.png"
+                  alt="bKash"
+                  className="w-6 h-6 rounded-md object-contain shrink-0 bg-white border border-slate-100"
+                />
                 <span>বিকাশ (bKash)</span>
               </button>
               <button
@@ -437,11 +438,11 @@ export default function WalletPage() {
                   method === 'Nagad' ? 'bg-orange-50 border-orange-400 text-orange-900 shadow-2xs font-black' : 'bg-slate-50 border-slate-200 text-slate-600'
                 }`}
               >
-                <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
-                  <rect width="24" height="24" rx="6" fill="#F26522" />
-                  <circle cx="12" cy="12" r="5.5" fill="none" stroke="#FFFFFF" strokeWidth="2.2" />
-                  <path d="M9.5 14.5V9.5l5 5V9.5" fill="none" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+                <img
+                  src="/images/payments/Nagad.png"
+                  alt="Nagad"
+                  className="w-6 h-6 rounded-md object-contain shrink-0 bg-white border border-slate-100"
+                />
                 <span>নগদ (Nagad)</span>
               </button>
             </div>

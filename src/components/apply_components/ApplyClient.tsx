@@ -1904,9 +1904,11 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                           : 'border-slate-200 hover:border-slate-300'
                       }`}
                     >
-                      <div className="w-9 h-9 rounded-lg bg-pink-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                        বিকাশ
-                      </div>
+                      <img
+                        src="/images/payments/Bkash.png"
+                        alt="bKash"
+                        className="w-9 h-9 rounded-lg object-contain shrink-0 bg-white border border-slate-100"
+                      />
                       <div>
                         <div className="text-xs font-bold text-slate-900">bKash</div>
                         <div className="text-[11px] text-slate-500">Send Money</div>
@@ -1923,9 +1925,11 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                           : 'border-slate-200 hover:border-slate-300'
                       }`}
                     >
-                      <div className="w-9 h-9 rounded-lg bg-orange-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                        নগদ
-                      </div>
+                      <img
+                        src="/images/payments/Nagad.png"
+                        alt="Nagad"
+                        className="w-9 h-9 rounded-lg object-contain shrink-0 bg-white border border-slate-100"
+                      />
                       <div>
                         <div className="text-xs font-bold text-slate-900">Nagad</div>
                         <div className="text-[11px] text-slate-500">Send Money</div>
