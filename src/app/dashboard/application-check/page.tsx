@@ -9,7 +9,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/Select';
-import { storage } from '@/lib/store';
+import { storage, parseFlexibleDate } from '@/lib/store';
 import { fetchWithAuth } from '@/lib/axios';
 import { toBanglaNumber } from '@/lib/utils';
 import { CandidateProfile, JobCircular, CandidateDocument } from '@/types';
@@ -130,8 +130,8 @@ export default function ApplicationCheckPage() {
     let currentAge: number | null = null;
     const dobStr = (profile as any)?.dateOfBirth || profile.dob;
     if (dobStr) {
-      const birthDate = new Date(dobStr);
-      if (!isNaN(birthDate.getTime()) && birthDate.getFullYear() > 1950) {
+      const birthDate = parseFlexibleDate(dobStr);
+      if (birthDate && birthDate.getFullYear() > 1950) {
         const today = new Date();
         let age = today.getFullYear() - birthDate.getFullYear();
         const m = today.getMonth() - birthDate.getMonth();
@@ -243,7 +243,7 @@ export default function ApplicationCheckPage() {
       >
         <div className="text-2xl font-black text-slate-900 flex items-center gap-2">
           <span data-testid="readiness-count" suppressHydrationWarning>
-            {toBanglaNumber(isMounted ? passedCount : checks.length)} / {toBanglaNumber(checks.length)} টি শর্ত পূরণ হয়েছে
+            {toBanglaNumber(passedCount)} / {toBanglaNumber(checks.length)} টি শর্ত পূরণ হয়েছে
           </span>
           {isReady && <span className="text-xs px-2 py-0.5 rounded-full bg-slate-900 text-white font-bold">১০০% প্রস্তুত</span>}
         </div>
