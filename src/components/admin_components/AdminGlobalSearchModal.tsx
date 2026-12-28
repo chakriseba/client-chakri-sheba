@@ -2,8 +2,15 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, X, Users, Briefcase, FileText, DollarSign, History, ChevronRight, Loader2 } from 'lucide-react';
-import { AdminGlobalSearchResult } from '@/types/governance.types';
 import { fetchAdmin } from '@/lib/axios';
+
+interface BackendSearchResult {
+  id: string;
+  type: 'candidate' | 'job' | 'draft' | 'expense' | 'audit_log' | string;
+  title: string;
+  subtitle?: string;
+  tab?: string;
+}
 
 interface AdminGlobalSearchModalProps {
   isOpen: boolean;
@@ -17,7 +24,7 @@ export default function AdminGlobalSearchModal({
   onNavigate
 }: AdminGlobalSearchModalProps) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<AdminGlobalSearchResult[]>([]);
+  const [results, setResults] = useState<BackendSearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -75,7 +82,7 @@ export default function AdminGlobalSearchModal({
       } else if (e.key === 'Enter' && results[selectedIndex]) {
         e.preventDefault();
         const item = results[selectedIndex];
-        onNavigate(item.targetTab, item.detailParam);
+        onNavigate(item.tab || 'dashboard', item.id);
         onClose();
       }
     };
@@ -115,6 +122,23 @@ export default function AdminGlobalSearchModal({
       case 'audit_log':
       default:
         return 'bg-slate-100 text-slate-700 border-slate-200';
+    }
+  };
+
+  const getBadgeLabel = (type: string) => {
+    switch (type) {
+      case 'candidate':
+        return 'প্রার্থী';
+      case 'job':
+        return 'সার্কুলার';
+      case 'draft':
+        return 'খসড়া';
+      case 'expense':
+        return 'ব্যয়';
+      case 'audit_log':
+        return 'অডিট লগ';
+      default:
+        return type || 'রেকর্ড';
     }
   };
 
@@ -189,7 +213,7 @@ export default function AdminGlobalSearchModal({
                 key={`${item.type}_${item.id}_${index}`}
                 type="button"
                 onClick={() => {
-                  onNavigate(item.targetTab, item.detailParam);
+                  onNavigate(item.tab || 'dashboard', item.id);
                   onClose();
                 }}
                 onMouseEnter={() => setSelectedIndex(index)}
@@ -205,7 +229,7 @@ export default function AdminGlobalSearchModal({
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-xs truncate text-slate-900">{item.title}</span>
                       <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${getBadgeStyle(item.type)}`}>
-                        {item.badge}
+                        {getBadgeLabel(item.type)}
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-500 truncate mt-0.5">{item.subtitle}</div>
