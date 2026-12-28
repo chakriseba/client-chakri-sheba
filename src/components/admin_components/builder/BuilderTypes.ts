@@ -1,5 +1,5 @@
 import React from 'react';
-import { PageRecord, PageSection, SectionType, SectionStyle, PageRevision } from '@/types';
+import { PageSection, SectionType } from '@/types';
 
 export interface BlockItem {
   id: string;
