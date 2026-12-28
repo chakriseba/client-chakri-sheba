@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { toBanglaNumber, toBn } from '@/lib/utils';
+import { toBanglaNumber, toBn, formatDateBn } from '@/lib/utils';
+import { fetchAdmin } from '@/lib/axios';
+import { parseFlexibleDate } from '@/lib/store';
 import { BANGLA_MONTHS } from '@/constants';
 export { toBanglaNumber };
 import {
@@ -51,20 +53,12 @@ function formatCurrentBnDate(): string {
   return `${day} ${month} ${year}, ${period} ${formattedHour}:${formattedMinute}`;
 }
 
-const getAdminHeaders = (): HeadersInit => {
-  return {
-    'Content-Type': 'application/json'
-  };
-};
-
 export default function AdminDashboardOverview({
   stats,
   jobs = [],
   candidates = [],
-  applications = [],
   onNavigate,
   onEditJob,
-  onViewJob
 }: AdminDashboardOverviewProps) {
   const [quickActionDropdownOpen, setQuickActionDropdownOpen] = useState(false);
   const [timeRange, setTimeRange] = useState('গত ৩০ দিন');
@@ -73,17 +67,29 @@ export default function AdminDashboardOverview({
   const [lastCheckedTime, setLastCheckedTime] = useState('');
   const [apiHealthy, setApiHealthy] = useState<boolean>(true);
   const [dbHealthy, setDbHealthy] = useState<boolean>(true);
+  const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(
+    typeof stats?.geminiConfigured === 'boolean' ? stats.geminiConfigured : null
+  );
 
   useEffect(() => {
     setLastCheckedTime(formatCurrentBnDate());
   }, []);
 
+  useEffect(() => {
+    if (typeof stats?.geminiConfigured === 'boolean') {
+      setGeminiConfigured(stats.geminiConfigured);
+    }
+  }, [stats?.geminiConfigured]);
+
   // Real live data counts (prefer exact DB-wide stats from /api/admin/stats)
   const totalJobsCount = stats?.totalJobs ?? jobs.length ?? 0;
   const totalCandidatesCount = stats?.totalCandidates ?? candidates.length ?? 0;
-  const pendingReviewCount = stats?.draftJobs ?? stats?.pendingDrafts ?? (
-    jobs.filter(j => j.status === 'draft' || j.status === 'DRAFT' || j.status === 'review' || j.status === 'pending_review').length
+  const pendingDraftsCount = stats?.pendingDrafts ?? (
+    jobs.filter(j => j.status === 'review' || j.status === 'pending_review').length
   );
+  const draftCount =
+    stats?.draftJobs ??
+    jobs.filter(j => j.status === 'draft' || j.status === 'DRAFT').length;
   const activeScrapersCount = stats?.activeSpiders ?? 0;
   const totalViewsCount = (stats?.totalViews != null)
     ? stats.totalViews
@@ -96,31 +102,41 @@ export default function AdminDashboardOverview({
     database: dbHealthy
       ? { name: 'ডাটাবেজ কানেকশন', label: 'সংযুক্ত', dotClass: 'bg-emerald-500', textClass: 'text-emerald-700' }
       : { name: 'ডাটাবেজ কানেকশন', label: 'বিচ্ছিন্ন', dotClass: 'bg-rose-500', textClass: 'text-rose-700' },
-    gemini: { name: 'জেমিনি ক্লাউড এআই', label: apiHealthy ? 'সক্রিয়' : 'অজানা', dotClass: apiHealthy ? 'bg-emerald-500' : 'bg-slate-400', textClass: apiHealthy ? 'text-emerald-700' : 'text-slate-600' },
+    gemini:
+      geminiConfigured === true
+        ? { name: 'জেমিনি ক্লাউড এআই', label: 'কনফিগার্ড', dotClass: 'bg-emerald-500', textClass: 'text-emerald-700' }
+        : geminiConfigured === false
+        ? { name: 'জেমিনি ক্লাউড এআই', label: 'অকনফিগার্ড', dotClass: 'bg-rose-500', textClass: 'text-rose-700' }
+        : { name: 'জেমিনি ক্লাউড এআই', label: 'যাচাইকৃত নয়', dotClass: 'bg-slate-400', textClass: 'text-slate-600' },
     scraper: activeScrapersCount > 0
       ? { name: 'সরকারি পোর্টাল স্ক্র্যাপার', label: `সক্রিয় (${toBanglaNumber(activeScrapersCount)}টি)`, dotClass: 'bg-emerald-500', textClass: 'text-emerald-700' }
       : { name: 'সরকারি পোর্টাল স্ক্র্যাপার', label: 'বন্ধ (০টি সক্রিয়)', dotClass: 'bg-amber-500', textClass: 'text-amber-700' },
-    webApp: { name: 'ওয়েব অ্যাপ্লিকেশন', label: 'লাইভ', dotClass: 'bg-emerald-500', textClass: 'text-emerald-700' }
-  }), [apiHealthy, dbHealthy, activeScrapersCount]);
+    webApp: { name: 'ওয়েব অ্যাপ্লিকেশন', label: 'লোডকৃত', dotClass: 'bg-emerald-500', textClass: 'text-emerald-700' }
+  }), [apiHealthy, dbHealthy, geminiConfigured, activeScrapersCount]);
 
-  // Real status breakdown (avoid double-counting expired published jobs)
-  const expiredCount =
-    stats?.expiredJobs ??
-    jobs.filter(j => {
-      if (j.status === 'expired' || j.status === 'EXPIRED' || j.status === 'ARCHIVED') return true;
-      if (!j.deadline) return false;
-      const d = new Date(j.deadline);
-      return !isNaN(d.getTime()) && d < new Date();
-    }).length;
-  const publishedCount =
-    stats?.activeJobs ??
-    stats?.publishedJobs ??
-    jobs.filter(j => j.status === 'published' || j.status === 'PUBLISHED' || j.status === 'OPEN').length;
-  const draftCount =
-    stats?.draftJobs ??
-    jobs.filter(j => j.status === 'draft' || j.status === 'DRAFT').length;
-  const reviewCount =
-    jobs.filter(j => j.status === 'review' || j.status === 'pending_review' || j.publicationStatus === 'PENDING_REVIEW').length;
+  // Real status breakdown (avoid double-counting expired published jobs and mixing DB-wide stats with client slices)
+  const hasServerBreakdown =
+    stats?.activeJobs !== undefined || stats?.publishedJobs !== undefined || stats?.draftJobs !== undefined;
+  const nowStart = new Date();
+  const isExpiredJob = (j: any) => {
+    const status = String(j.status || '').toUpperCase();
+    if (status === 'EXPIRED' || status === 'ARCHIVED') return true;
+    if (!j.deadline) return false;
+    const d = parseFlexibleDate(String(j.deadline));
+    return d !== null && d.getTime() < nowStart.getTime();
+  };
+  const expiredCount = hasServerBreakdown
+    ? (stats?.expiredJobs ?? 0)
+    : jobs.filter(isExpiredJob).length;
+  const publishedCount = hasServerBreakdown
+    ? (stats?.activeJobs ?? stats?.publishedJobs ?? 0)
+    : jobs.filter((j) => {
+        const status = String(j.status || '').toUpperCase();
+        return (status === 'PUBLISHED' || status === 'OPEN') && !isExpiredJob(j);
+      }).length;
+  const reviewCount = hasServerBreakdown
+    ? (stats?.pendingReviewJobs ?? 0)
+    : jobs.filter(j => j.status === 'review' || j.status === 'pending_review' || j.publicationStatus === 'PENDING_REVIEW').length;
 
   const totalCalculated = publishedCount + draftCount + reviewCount + expiredCount || (totalJobsCount > 0 ? totalJobsCount : 1);
   const pNum = totalJobsCount > 0 ? Math.round((publishedCount / totalCalculated) * 100) : 0;
@@ -128,7 +144,7 @@ export default function AdminDashboardOverview({
   const rNum = totalJobsCount > 0 ? Math.round((reviewCount / totalCalculated) * 100) : 0;
   const eNum = totalJobsCount > 0 ? Math.max(0, 100 - pNum - dNum - rNum) : 0;
 
-  // Filter jobs by selected timeRange
+  // Filter jobs by selected timeRange using parseFlexibleDate
   const filteredJobsByTime = useMemo(() => {
     if (timeRange === 'সব সময়') return jobs;
     const now = new Date();
@@ -145,32 +161,58 @@ export default function AdminDashboardOverview({
     }
     return jobs.filter((job) => {
       const rawDate = job.createdAt || job.publishedAt || job.updatedAt;
-      if (!rawDate) return true;
-      const t = new Date(rawDate).getTime();
-      return isNaN(t) ? true : t >= cutoffMs;
+      if (!rawDate) return false;
+      const parsed = parseFlexibleDate(String(rawDate));
+      if (!parsed) return false;
+      return parsed.getTime() >= cutoffMs;
     });
   }, [jobs, timeRange]);
 
   // Real recent jobs
   const displayJobs: JobItem[] = filteredJobsByTime.slice(0, 6);
 
-  // Trend data grouped by actual job creation age
+  // Trend data grouped accurately by selected timeRange
   const trendData = useMemo(() => {
-    const buckets = [
-      { label: '১-৫ দিন', published: 0, draft: 0 },
-      { label: '৬-১০ দিন', published: 0, draft: 0 },
-      { label: '১১-১৫ দিন', published: 0, draft: 0 },
-      { label: '১৬-২০ দিন', published: 0, draft: 0 },
-      { label: '২১-২৫ দিন', published: 0, draft: 0 },
-      { label: '২৬-৩০ দিন', published: 0, draft: 0 }
-    ];
+    const isToday = timeRange === 'আজকের দিন';
+    const is7d = timeRange === 'গত ৭ দিন';
+    const bucketDefs = isToday
+      ? [
+          { label: '০-৪ ঘ.', min: 0, max: 4 },
+          { label: '৪-৮ ঘ.', min: 4, max: 8 },
+          { label: '৮-১২ ঘ.', min: 8, max: 12 },
+          { label: '১২-১৬ ঘ.', min: 12, max: 16 },
+          { label: '১৬-২০ ঘ.', min: 16, max: 20 },
+          { label: '২০-২৪ ঘ.', min: 20, max: 24 },
+        ]
+      : is7d
+      ? Array.from({ length: 7 }, (_, i) => ({
+          label: `${toBanglaNumber(i + 1)} দিন`,
+          min: i,
+          max: i + 1,
+        }))
+      : [
+          { label: '১-৫ দিন', min: 0, max: 5 },
+          { label: '৬-১০ দিন', min: 5, max: 10 },
+          { label: '১১-১৫ দিন', min: 10, max: 15 },
+          { label: '১৬-২০ দিন', min: 15, max: 20 },
+          { label: '২১-২৫ দিন', min: 20, max: 25 },
+          { label: '২৬+ দিন', min: 25, max: Number.POSITIVE_INFINITY },
+        ];
 
+    const buckets = bucketDefs.map((b) => ({ label: b.label, published: 0, draft: 0 }));
     const nowMs = Date.now();
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
     filteredJobsByTime.forEach((job) => {
       const rawDate = job.createdAt || job.publishedAt || job.updatedAt;
-      const t = rawDate ? new Date(rawDate).getTime() : nowMs;
-      const ageDays = isNaN(t) ? 0 : Math.max(0, Math.floor((nowMs - t) / 86400000));
-      const bucketIdx = Math.min(5, Math.floor(ageDays / 5));
+      const parsed = rawDate ? parseFlexibleDate(String(rawDate)) : null;
+      if (!parsed) return;
+      const value = isToday
+        ? Math.max(0, (parsed.getTime() - startOfToday.getTime()) / 3600000)
+        : Math.max(0, (nowMs - parsed.getTime()) / 86400000);
+      const bucketIdx = bucketDefs.findIndex((b) => value >= b.min && value < b.max);
+      if (bucketIdx < 0) return;
       if (job.status === 'draft' || job.status === 'DRAFT' || job.status === 'review' || job.status === 'pending_review') {
         buckets[bucketIdx].draft += 1;
       } else {
@@ -179,21 +221,24 @@ export default function AdminDashboardOverview({
     });
 
     return buckets;
-  }, [filteredJobsByTime]);
+  }, [filteredJobsByTime, timeRange]);
 
   const maxTrendVal = useMemo(() => {
     return Math.max(...trendData.map(d => Math.max(d.published, d.draft)), 4);
   }, [trendData]);
 
-  // Health refresh
+  // Health refresh via fetchAdmin
   const handleRefreshHealth = async () => {
     setIsRefreshingHealth(true);
     try {
-      const res = await fetch('/api/admin/stats', { headers: getAdminHeaders(), cache: 'no-store' });
+      const res = await fetchAdmin('/api/admin/stats', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json().catch(() => null);
         setApiHealthy(true);
         setDbHealthy(Boolean(data?.success !== false));
+        if (typeof data?.stats?.geminiConfigured === 'boolean') {
+          setGeminiConfigured(data.stats.geminiConfigured);
+        }
       } else {
         setApiHealthy(false);
         setDbHealthy(false);
@@ -376,7 +421,7 @@ export default function AdminDashboardOverview({
             </span>
           </div>
           <div className="text-2xl font-bold text-slate-900 tracking-tight">
-            {toBanglaNumber(pendingReviewCount)}
+            {toBanglaNumber(pendingDraftsCount)}
           </div>
           <div className="text-2xs text-slate-400 mt-1">
             যাচাই ও অনুমোদন প্রয়োজন
@@ -675,7 +720,12 @@ export default function AdminDashboardOverview({
                             {job.organization || 'সরকারি প্রতিষ্ঠান'}
                           </td>
                           <td className="py-2.5 px-4 text-slate-500 text-2xs">
-                            {job.deadline ? toBanglaNumber(String(job.deadline).split('T')[0]) : 'চলমান'}
+                            {job.deadline
+                              ? (() => {
+                                  const d = parseFlexibleDate(String(job.deadline));
+                                  return d ? formatDateBn(d) : toBanglaNumber(String(job.deadline));
+                                })()
+                              : 'চলমান'}
                           </td>
                           <td className="py-2.5 px-4">
                             {isPublished ? (
