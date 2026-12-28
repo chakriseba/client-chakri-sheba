@@ -1,6 +1,8 @@
 import { emptyCandidateProfile } from '@/data/candidateDefaults';
 import { getAllDistrictsList } from '@/constants';
 import { toBn } from '@/lib/utils';
+import { fetchWithAuth } from '@/lib/axios';
+import { BangladeshDateHelper } from '@/lib/feeds/timezone';
 import { 
   JobCircular, 
   CandidateProfile, 
@@ -42,22 +44,11 @@ if (typeof window !== 'undefined') {
 
 export async function syncAuthFromServer(): Promise<AuthState> {
   if (typeof window === 'undefined') return inMemoryAuth;
+  if (window.location.pathname.startsWith('/admin')) return inMemoryAuth;
   if (isSyncing) return inMemoryAuth;
   isSyncing = true;
   try {
-    let res = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store' });
-
-    // If 401, attempt silent refresh before clearing local session
-    if (!res.ok && res.status === 401) {
-      const refreshRes = await fetch('/api/auth/refresh-token', {
-        method: 'POST',
-        credentials: 'include',
-        cache: 'no-store',
-      });
-      if (refreshRes.ok) {
-        res = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store' });
-      }
-    }
+    const res = await fetchWithAuth('/api/auth/me', { cache: 'no-store' });
 
     if (res.ok) {
       const data = await res.json();
@@ -84,9 +75,27 @@ export async function syncAuthFromServer(): Promise<AuthState> {
   }
 }
 
-// Trigger initial session sync automatically in browser
-if (typeof window !== 'undefined') {
+// Trigger initial session sync automatically in browser (skip /admin routes)
+if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/admin')) {
   syncAuthFromServer().catch(() => {});
+}
+
+function safeGetItem(key: string): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetItem(key: string, value: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore QuotaExceededError / SecurityError in private browsing
+  }
 }
 
 // Helper to partition candidate data for strict multi-user isolation
@@ -247,6 +256,15 @@ export function parseFlexibleDate(raw?: string | null): Date | null {
     return null;
   }
 
+  const isoFromTz = BangladeshDateHelper.parseToIsoDate(raw);
+  if (isoFromTz) {
+    const [year, month, day] = isoFromTz.split('-').map(Number);
+    const dt = new Date(year, month - 1, day);
+    if (dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day) {
+      return dt;
+    }
+  }
+
   const parsed = new Date(normalized);
   return isNaN(parsed.getTime()) ? null : parsed;
 }
@@ -388,7 +406,7 @@ export const storage = {
   getJobs(): JobCircular[] {
     if (typeof window === 'undefined') return [];
     try {
-      const jobs = JSON.parse(localStorage.getItem(JOBS_KEY) || '[]');
+      const jobs = JSON.parse(safeGetItem(JOBS_KEY) || '[]');
       return Array.isArray(jobs) ? jobs : [];
     } catch {
       return [];
@@ -398,7 +416,7 @@ export const storage = {
     const jobs = this.getJobs();
     const updated = [job, ...jobs];
     if (typeof window !== 'undefined') {
-      localStorage.setItem(JOBS_KEY, JSON.stringify(updated));
+      safeSetItem(JOBS_KEY, JSON.stringify(updated));
       window.dispatchEvent(new Event('cs_jobs_changed'));
     }
     return updated;
@@ -416,21 +434,19 @@ export const storage = {
     }
 
     const key = getScopedKey('cs_user_data', targetUserId);
-    const saved = localStorage.getItem(key);
+    const saved = safeGetItem(key);
     if (!saved) {
-      // If unauthenticated guest, return read-only fallback without injecting mock user to storage
+      // Pure getter: never mutate localStorage on read
       if (!currentAuth.isLoggedIn) {
         return structuredClone(emptyCandidateProfile);
       }
-      const initialProfile: CandidateProfile = {
+      return {
         ...structuredClone(emptyCandidateProfile),
         id: currentAuth.userId || 'USR-NEW',
         name: currentAuth.name || '',
         phone: currentAuth.phone || '',
         walletBalance: 0
       };
-      localStorage.setItem(key, JSON.stringify(initialProfile));
-      return initialProfile;
     }
     try {
       const parsed = JSON.parse(saved);
@@ -451,7 +467,7 @@ export const storage = {
   updateUser(profile: CandidateProfile, targetUserId?: string) {
     if (typeof window !== 'undefined') {
       const key = getScopedKey('cs_user_data', targetUserId);
-      localStorage.setItem(key, JSON.stringify(profile));
+      safeSetItem(key, JSON.stringify(profile));
       window.dispatchEvent(new Event('cs_user_changed'));
     }
   },
@@ -467,9 +483,9 @@ export const storage = {
   getApplications(targetUserId?: string): ApplicationRequest[] {
     if (typeof window === 'undefined') return [];
     const key = getScopedKey('cs_apps_data', targetUserId);
-    const saved = localStorage.getItem(key);
+    const saved = safeGetItem(key);
     if (!saved) {
-      const legacy = localStorage.getItem('cs_apps_data');
+      const legacy = safeGetItem('cs_apps_data');
       if (legacy && getUserScope() === 'default') {
         try { 
           const parsed = JSON.parse(legacy);
@@ -495,7 +511,7 @@ export const storage = {
     const updated = [appWithVerification, ...apps];
     if (typeof window !== 'undefined') {
       const key = getScopedKey('cs_apps_data', targetUserId);
-      localStorage.setItem(key, JSON.stringify(updated));
+      safeSetItem(key, JSON.stringify(updated));
       window.dispatchEvent(new Event('cs_apps_changed'));
     }
     return updated;
@@ -510,7 +526,7 @@ export const storage = {
     } : a));
     if (typeof window !== 'undefined') {
       const key = getScopedKey('cs_apps_data');
-      localStorage.setItem(key, JSON.stringify(updated));
+      safeSetItem(key, JSON.stringify(updated));
       window.dispatchEvent(new Event('cs_apps_changed'));
     }
     return updated;
@@ -520,21 +536,20 @@ export const storage = {
   getSavedJobIds(targetUserId?: string): string[] {
     if (typeof window === 'undefined') return [];
     const key = getScopedKey('cs_saved_jobs', targetUserId);
-    const saved = localStorage.getItem(key);
+    const saved = safeGetItem(key);
     if (!saved) {
-      const initial: string[] = [];
-      localStorage.setItem(key, JSON.stringify(initial));
-      return initial;
+      return [];
     }
     try {
-      return JSON.parse(saved);
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
   },
   replaceSavedJobIds(ids: string[]) {
     if (typeof window === 'undefined') return;
-    localStorage.setItem(getScopedKey('cs_saved_jobs'), JSON.stringify(ids));
+    safeSetItem(getScopedKey('cs_saved_jobs'), JSON.stringify(ids));
     window.dispatchEvent(new Event('cs_saved_changed'));
   },
   isJobSaved(id: string): boolean {
@@ -554,7 +569,7 @@ export const storage = {
     }
     if (typeof window !== 'undefined') {
       const key = getScopedKey('cs_saved_jobs');
-      localStorage.setItem(key, JSON.stringify(updated));
+      safeSetItem(key, JSON.stringify(updated));
       window.dispatchEvent(new Event('cs_saved_changed'));
     }
     return isNowSaved;
@@ -564,25 +579,29 @@ export const storage = {
   getDocuments(targetUserId?: string): CandidateDocument[] {
     if (typeof window === 'undefined') return [];
     const key = getScopedKey('cs_documents_data', targetUserId);
-    const saved = localStorage.getItem(key);
+    const saved = safeGetItem(key);
     if (!saved) {
-      const legacy = localStorage.getItem('cs_documents_data');
+      const legacy = safeGetItem('cs_documents_data');
       if (legacy && getUserScope() === 'default') {
-        localStorage.setItem(key, legacy);
-        try { return JSON.parse(legacy); } catch { return []; }
+        try {
+          const parsed = JSON.parse(legacy);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
       }
-      localStorage.setItem(key, JSON.stringify([]));
       return [];
     }
     try {
-      return JSON.parse(saved);
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
   },
   replaceDocuments(documents: CandidateDocument[]) {
     if (typeof window === 'undefined') return;
-    localStorage.setItem(getScopedKey('cs_documents_data'), JSON.stringify(documents));
+    safeSetItem(getScopedKey('cs_documents_data'), JSON.stringify(documents));
     window.dispatchEvent(new Event('cs_docs_changed'));
     window.dispatchEvent(new Event('cs_documents_changed'));
   },
@@ -591,7 +610,7 @@ export const storage = {
     const updated = [doc, ...docs.filter(d => d.id !== doc.id)];
     if (typeof window !== 'undefined') {
       const key = getScopedKey('cs_documents_data', targetUserId);
-      localStorage.setItem(key, JSON.stringify(updated));
+      safeSetItem(key, JSON.stringify(updated));
       window.dispatchEvent(new Event('cs_docs_changed'));
       window.dispatchEvent(new Event('cs_documents_changed'));
     }
@@ -602,7 +621,7 @@ export const storage = {
     const updated = docs.filter(d => d.id !== id);
     if (typeof window !== 'undefined') {
       const key = getScopedKey('cs_documents_data', targetUserId);
-      localStorage.setItem(key, JSON.stringify(updated));
+      safeSetItem(key, JSON.stringify(updated));
       window.dispatchEvent(new Event('cs_docs_changed'));
       window.dispatchEvent(new Event('cs_documents_changed'));
     }
@@ -613,18 +632,22 @@ export const storage = {
   getTransactions(targetUserId?: string): WalletTransaction[] {
     if (typeof window === 'undefined') return [];
     const key = getScopedKey('cs_txs_data', targetUserId);
-    const saved = localStorage.getItem(key);
+    const saved = safeGetItem(key);
     if (!saved) {
-      const legacy = localStorage.getItem('cs_txs_data');
+      const legacy = safeGetItem('cs_txs_data');
       if (legacy && getUserScope() === 'default') {
-        localStorage.setItem(key, legacy);
-        try { return JSON.parse(legacy); } catch { return []; }
+        try {
+          const parsed = JSON.parse(legacy);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
       }
-      localStorage.setItem(key, JSON.stringify([]));
       return [];
     }
     try {
-      return JSON.parse(saved);
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
@@ -640,30 +663,31 @@ export const storage = {
     const updated = [tx, ...txs];
     if (typeof window !== 'undefined') {
       const key = getScopedKey('cs_txs_data', targetUserId);
-      localStorage.setItem(key, JSON.stringify(updated));
+      safeSetItem(key, JSON.stringify(updated));
       window.dispatchEvent(new Event('cs_txs_changed'));
     }
     return updated;
   },
   replaceTransactions(txs: WalletTransaction[], targetUserId?: string) {
+    const list = Array.isArray(txs) ? txs : [];
     if (typeof window !== 'undefined') {
       const key = getScopedKey('cs_txs_data', targetUserId);
-      localStorage.setItem(key, JSON.stringify(Array.isArray(txs) ? txs : []));
+      safeSetItem(key, JSON.stringify(list));
     }
-    return Array.isArray(txs) ? txs : [];
+    return list;
   },
 
   // Notifications (Scoped)
   getNotifications(targetUserId?: string): NotificationItem[] {
     if (typeof window === 'undefined') return [];
     const key = getScopedKey('cs_notifs_data', targetUserId);
-    const saved = localStorage.getItem(key);
+    const saved = safeGetItem(key);
     if (!saved) {
-      localStorage.setItem(key, JSON.stringify([]));
       return [];
     }
     try {
-      return JSON.parse(saved);
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
@@ -673,7 +697,7 @@ export const storage = {
     const updated = notifs.map(n => n.id === id ? { ...n, read: true } : n);
     if (typeof window !== 'undefined') {
       const key = getScopedKey('cs_notifs_data', targetUserId);
-      localStorage.setItem(key, JSON.stringify(updated));
+      safeSetItem(key, JSON.stringify(updated));
       window.dispatchEvent(new Event('cs_notifications_changed'));
     }
     return updated;
@@ -908,28 +932,43 @@ export const storage = {
     const districtsStr = Array.isArray(rawDistricts) ? rawDistricts.join(' ') : String(rawDistricts);
     const isAllDist = !districtsStr.trim() || /(সকল|সব|all)/i.test(districtsStr);
     if (!isAllDist && profile.district) {
-      const userDist = profile.district.trim().toLowerCase();
-      if (!districtsStr.toLowerCase().includes(userDist)) {
+      const distList = getAllDistrictsList();
+      const foldBn = (s: string) => s.trim().replace(/\u09AF\u09BC/g, '\u09DF').replace(/\u09A1\u09BC/g, '\u09DC').replace(/\u09A2\u09BC/g, '\u09DD');
+      const normalizeDistKey = (raw: string): string => {
+        const clean = foldBn(raw).toLowerCase();
+        if (!clean) return '';
+        const found = distList.find(
+          (d) => d.en.toLowerCase() === clean || foldBn(d.bn) === foldBn(raw),
+        );
+        return found ? found.en.toLowerCase() : clean;
+      };
+      const toBnDistrict = (raw: string): string => {
+        const clean = foldBn(raw);
+        if (!clean) return clean;
+        const found = distList.find(
+          (d) => d.en.toLowerCase() === clean.toLowerCase() || foldBn(d.bn) === clean,
+        );
+        return found ? found.bn : raw.trim();
+      };
+      const userDistKey = normalizeDistKey(profile.district);
+      const userDistBn = toBnDistrict(profile.district);
+      const allowedTokens = districtsStr.split(/[,،;/\n]+/).map((t) => t.trim()).filter(Boolean);
+      const allowedKeys = allowedTokens.map(normalizeDistKey);
+      const distMatched =
+        allowedKeys.includes(userDistKey) ||
+        foldBn(districtsStr).toLowerCase().includes(foldBn(profile.district).toLowerCase()) ||
+        foldBn(districtsStr).includes(foldBn(userDistBn));
+
+      if (!distMatched) {
         isEligible = false;
         districtMeets = false;
-        const distList = getAllDistrictsList();
-        const toBnDistrict = (raw: string): string => {
-          const clean = raw.trim();
-          if (!clean) return clean;
-          const found = distList.find(
-            (d) => d.en.toLowerCase() === clean.toLowerCase() || d.bn === clean,
-          );
-          return found ? found.bn : clean;
-        };
-        const allowedDistBn = districtsStr
-          .split(/[,،]+/)
+        const allowedDistBn = allowedTokens
           .map(toBnDistrict)
           .filter(Boolean)
           .join(', ');
-        const userDistBn = toBnDistrict(profile.district);
         addReason(`শুধু ${allowedDistBn} জেলার জন্য প্রযোজ্য (আপনার জেলা : ${userDistBn})।`, 'fail', '/dashboard/profile?tab=personal&focus=district');
       } else {
-        addReason(`জেলা কোটা পূরণ হয়েছে (${profile.district})`, 'pass');
+        addReason(`জেলা কোটা পূরণ হয়েছে (${userDistBn})`, 'pass');
       }
     }
 
@@ -963,18 +1002,45 @@ export const storage = {
     }
 
     // Qualifying graduation result (Min 2nd class or min CGPA)
-    const graduationRecord = evaluatedResults.find(r => 
-      /স্নাতক|Honours|অনার্স|ডিগ্রি|বিএসসি|Masters|স্নাতকোত্তর/i.test(r.level + ' ' + r.degree)
+    const graduationRecord = evaluatedResults.find(r =>
+      /স্নাতক|honours|honors|অনার্স|ডিগ্রি|বিএসসি|bsc|bachelor|bba|masters|স্নাতকোত্তর/i.test(r.level + ' ' + r.degree)
     ) || evaluatedResults[0];
 
-    const requiredMinCgpa = job.minCgpa || (job.minDivision === '1st' ? 3.00 : job.minDivision === '2nd' ? 2.25 : undefined);
-    
+    const explicitMinCgpa = typeof job.minCgpa === 'number' && job.minCgpa > 0 ? job.minCgpa : undefined;
     let resultCriteriaPassed = true;
-    if (graduationRecord && requiredMinCgpa) {
-      if (graduationRecord.result.gpa > 0 && graduationRecord.result.gpa < requiredMinCgpa) {
+    if (graduationRecord && (explicitMinCgpa !== undefined || job.minDivision)) {
+      if (explicitMinCgpa !== undefined) {
+        const recordScale = graduationRecord.result.scale;
+        const targetScale = explicitMinCgpa > 4.0 ? 5.0 : 4.0;
+        const isScaleMismatch = recordScale !== targetScale && recordScale > 0 && targetScale > 0;
+        const comparableGpa = isScaleMismatch
+          ? (graduationRecord.result.gpa / recordScale) * targetScale
+          : graduationRecord.result.gpa;
+        if (graduationRecord.result.gpa > 0 && comparableGpa < explicitMinCgpa) {
+          isEligible = false;
+          resultCriteriaPassed = false;
+          addReason(
+            'ন্যূনতম ফলাফল মেলেনি (প্রয়োজন সিজিপিএ: ' +
+              explicitMinCgpa.toFixed(2) +
+              (targetScale === 4.0 ? ' [৪.০ স্কেল]' : ' [৫.০ স্কেল]') +
+              '; আপনার অর্জিত: ' +
+              graduationRecord.result.gpa.toFixed(2) +
+              (isScaleMismatch ? ` [${recordScale.toFixed(1)} স্কেল]` : '') +
+              ')',
+            'fail',
+            '/dashboard/profile?tab=education'
+          );
+        } else {
+          addReason('শিক্ষাগত ফলাফলের শর্ত পূরণ হয়েছে (' + graduationRecord.result.divisionBn + ')', 'pass');
+        }
+      } else if (job.minDivision === '1st' && !graduationRecord.result.isFirst && graduationRecord.result.division !== 'unknown') {
         isEligible = false;
         resultCriteriaPassed = false;
-        addReason('ন্যূনতম ফলাফল মেলেনি (প্রয়োজন সিজিপিএ: ' + requiredMinCgpa.toFixed(2) + ' বা ২য় শ্রেণি; আপনার অর্জিত: ' + graduationRecord.result.gpa.toFixed(2) + ')', 'fail', '/dashboard/profile?tab=education');
+        addReason('ন্যূনতম ১ম বিভাগ/শ্রেণি প্রয়োজন (আপনার অর্জিত: ' + graduationRecord.result.divisionBn + ')', 'fail', '/dashboard/profile?tab=education');
+      } else if (job.minDivision === '2nd' && graduationRecord.result.isThird) {
+        isEligible = false;
+        resultCriteriaPassed = false;
+        addReason('ন্যূনতম ২য় বিভাগ/শ্রেণি প্রয়োজন (আপনার অর্জিত: ' + graduationRecord.result.divisionBn + ')', 'fail', '/dashboard/profile?tab=education');
       } else {
         addReason('শিক্ষাগত ফলাফলের শর্ত পূরণ হয়েছে (' + graduationRecord.result.divisionBn + ')', 'pass');
       }
@@ -999,7 +1065,7 @@ export const storage = {
         if (!meetsGeneralReqs) {
           posReason = !ageMeets ? 'বয়সসীমা অতিক্রম' : !districtMeets ? 'জেলা কোটা মেলেনি' : (!resultCriteriaPassed ? 'ন্যূনতম সিজিপিএ/বিভাগ মেলেনি' : (hasThirdDivision ? '৩য় বিভাগ গ্রহণযোগ্য নয়' : 'ফলাফল শর্ত অপূর্ণ'));
         } else if (!meetsPosDegree) {
-          posReason = 'ডিগ্রি মেলেনি (প্রয়োজন: ' + pos.minEducation + ')';
+          posReason = 'ডিগ্রি মেলেনি (প্রয়োজন: ' + (pos.minEducation || job.minEducation || 'বিজ্ঞপ্তি অনুযায়ী') + ')';
         }
 
         if (posEligible) eligiblePositionsCount++;
@@ -1008,7 +1074,7 @@ export const storage = {
           title: pos.title,
           grade: pos.grade,
           posts: pos.posts,
-          minEducation: pos.minEducation,
+          minEducation: pos.minEducation || 'বিজ্ঞপ্তি অনুযায়ী',
           govtFee: pos.govtFee || job.govtFee,
           isEligible: posEligible,
           reason: posReason
@@ -1070,7 +1136,8 @@ export const storage = {
     }
 
     // 8. Experience Requirements Evaluation
-    const requiredExpMatch = (job.requirements || []).join(' ').match(/(\d+)\s*বছরের\s*(?:বাস্তব\s*)?অভিজ্ঞতা/);
+    const normalizedRequirements = parseBnToEnNumber((job.requirements || []).join(' '));
+    const requiredExpMatch = normalizedRequirements.match(/(\d+)\s*বছরের\s*(?:বাস্তব\s*)?অভিজ্ঞতা/);
     if (requiredExpMatch && isEligible) {
       const requiredExpYears = parseInt(requiredExpMatch[1], 10);
       const candidateExpYears = (profile as any).experienceYears || 0;
