@@ -4,6 +4,7 @@
 import { showAlert } from '@/lib/sweetalert';
 import { toBanglaNumber, toEnDigits } from '@/lib/utils';
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect, useCallback, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -27,7 +28,10 @@ import {
   Download,
   Info,
   ArrowUpRight,
+  Upload,
+  Sliders,
 } from 'lucide-react';
+import ImageCropperModal from '@/components/shared/ImageCropperModal';
 import { CentralDeadlineEngine } from '@/lib/deadlines/engine';
 import { emptyCandidateProfile } from '@/data/candidateDefaults';
 import { fetchWithAuth } from '@/lib/axios';
@@ -161,6 +165,11 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
   const [isSavingResized, setIsSavingResized] = useState(false);
   const [resizerSuccessMsg, setResizerSuccessMsg] = useState<string | null>(null);
   const [resizerErrorMsg, setResizerErrorMsg] = useState<string | null>(null);
+  const [resizerRawSrc, setResizerRawSrc] = useState<string | null>(null);
+  const [resizerRawName, setResizerRawName] = useState<string>('');
+  const [cropModalSrc, setCropModalSrc] = useState<string | null>(null);
+  const [isCropModalOpen, setIsCropModalOpen] = useState(false);
+  const resizerFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Submission & Expiration States
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -514,44 +523,88 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
     };
   };
 
-  const loadAndProcessImageSrc = async (src: string, mode: 'photo' | 'signature') => {
+  const blobToDataUrl = (blob: Blob): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') resolve(reader.result);
+        else reject(new Error('ছবিটি পড়া যায়নি।'));
+      };
+      reader.onerror = () => reject(new Error('ছবিটি পড়া যায়নি।'));
+      reader.readAsDataURL(blob);
+    });
+
+  const processDataUrlToTarget = async (src: string, mode: 'photo' | 'signature', exactCrop = false) => {
     setIsProcessingImage(true);
     setResizerErrorMsg(null);
     try {
-      let objectUrlToRevoke: string | null = null;
-      let loadSrc = src;
-
-      if (!src.startsWith('data:') && !src.startsWith('blob:')) {
-        const res = src.startsWith('/') ? await fetchWithAuth(src) : await fetch(src);
-        if (!res.ok) throw new Error('ছবিটি লোড করা যায়নি।');
-        const blob = await res.blob();
-        objectUrlToRevoke = URL.createObjectURL(blob);
-        loadSrc = objectUrlToRevoke;
-      }
-
       await new Promise<void>((resolve, reject) => {
         const img = new Image();
         img.onload = () => {
           try {
-            const { dataUrl, dimensions } = processImageElement(img, mode);
-            setResizedImage(dataUrl);
-            setResizedDimensions(dimensions);
+            if (exactCrop) {
+              // Output already cropped to exact aspect ratio by ImageCropperModal
+              const targetWidth = 300;
+              const targetHeight = mode === 'photo' ? 300 : 80;
+              const maxKb = mode === 'photo' ? 100 : 60;
+              const canvas = document.createElement('canvas');
+              canvas.width = targetWidth;
+              canvas.height = targetHeight;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) throw new Error('ব্রাউজারে ছবি প্রসেসিং শুরু করা যায়নি।');
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, targetWidth, targetHeight);
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+              let quality = 0.92;
+              let dataUrl = canvas.toDataURL('image/jpeg', quality);
+              let kb = Math.round((dataUrl.length * 3) / 4 / 1024);
+              while (kb > maxKb && quality > 0.35) {
+                quality -= 0.08;
+                dataUrl = canvas.toDataURL('image/jpeg', quality);
+                kb = Math.round((dataUrl.length * 3) / 4 / 1024);
+              }
+              setResizedImage(dataUrl);
+              setResizedDimensions({ width: targetWidth, height: targetHeight, sizeKb: kb });
+            } else {
+              const { dataUrl, dimensions } = processImageElement(img, mode);
+              setResizedImage(dataUrl);
+              setResizedDimensions(dimensions);
+            }
             resolve();
           } catch (err) {
             reject(err);
-          } finally {
-            if (objectUrlToRevoke) URL.revokeObjectURL(objectUrlToRevoke);
           }
         };
         img.onerror = () => {
-          if (objectUrlToRevoke) URL.revokeObjectURL(objectUrlToRevoke);
           reject(new Error('ছবিটি লোড করা যায়নি। অনুগ্রহ করে অন্য একটি ছবি চেষ্টা করুন।'));
         };
-        img.src = loadSrc;
+        img.src = src;
       });
     } catch (err: any) {
       setResizerErrorMsg(err?.message || 'ছবি রিসাইজ করতে সমস্যা হয়েছে।');
     } finally {
+      setIsProcessingImage(false);
+    }
+  };
+
+  const loadAndProcessImageSrc = async (src: string, mode: 'photo' | 'signature') => {
+    setIsProcessingImage(true);
+    setResizerErrorMsg(null);
+    try {
+      let dataSrc = src;
+      if (!src.startsWith('data:')) {
+        const res = src.startsWith('/') ? await fetchWithAuth(src) : await fetch(src);
+        if (!res.ok) throw new Error('ছবিটি লোড করা যায়নি।');
+        const blob = await res.blob();
+        dataSrc = await blobToDataUrl(blob);
+      }
+      setResizerRawSrc(dataSrc);
+      await processDataUrlToTarget(dataSrc, mode, false);
+    } catch (err: any) {
+      setResizerErrorMsg(err?.message || 'ছবি রিসাইজ করতে সমস্যা হয়েছে।');
       setIsProcessingImage(false);
     }
   };
@@ -562,6 +615,10 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
     setResizedDimensions(null);
     setResizerSuccessMsg(null);
     setResizerErrorMsg(null);
+    setResizerRawSrc(null);
+    setResizerRawName('');
+    setCropModalSrc(null);
+    setIsCropModalOpen(false);
     setIsResizerOpen(true);
 
     const existingSrc = mode === 'photo' ? photoPreviewSrc : signaturePreviewSrc;
@@ -570,13 +627,15 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
     }
   };
 
-  const handleProcessImage = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const loadResizerFileForCrop = (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      setResizerErrorMsg('অনুগ্রহ করে একটি বৈধ ছবি (JPG, PNG বা WEBP) নির্বাচন করুন।');
+      return;
+    }
 
     setResizerSuccessMsg(null);
     setResizerErrorMsg(null);
+    setResizerRawName(file.name);
 
     const reader = new FileReader();
     reader.onerror = () => {
@@ -590,9 +649,18 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
         setResizerErrorMsg('ছবির ফরম্যাট সঠিক নয়।');
         return;
       }
-      void loadAndProcessImageSrc(result, resizerMode);
+      setResizerRawSrc(result);
+      setCropModalSrc(result);
+      setIsCropModalOpen(true);
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleProcessImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    loadResizerFileForCrop(file);
   };
 
   const dataUrlToBlob = (dataUrl: string): Blob => {
@@ -640,6 +708,10 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
         'docTitle',
         resizerMode === 'photo' ? 'প্রার্থীর পাসপোর্ট ছবি (৩০০×৩০০)' : 'ডিজিটাল স্বাক্ষর (৩০০×৮০)',
       );
+      const existingDoc = vaultDocs.find((d) => d.type === resizerMode);
+      if (existingDoc?.id) {
+        formData.append('replaceDocId', existingDoc.id);
+      }
       const uploadRes = await fetchWithAuth('/api/candidate/upload-document', {
         method: 'POST',
         body: formData,
@@ -653,6 +725,13 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
         setResizerErrorMsg(errText);
         showAlert(errText);
         return;
+      }
+
+      if (uploadData?.document?.id) {
+        setVaultDocs((prev) => {
+          const rest = prev.filter((d) => d.type !== resizerMode && d.id !== uploadData.document.id);
+          return [uploadData.document, ...rest];
+        });
       }
 
       const user = storage.getUser() || {};
@@ -2027,10 +2106,15 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
         )}
       </div>
 
-      {/* Interactive Photo & Signature Resizer Modal */}
-      {isResizerOpen && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-xl border border-slate-200">
+      {/* Interactive Photo & Signature Resizer Modal (matching User Panel Vault) */}
+      {isResizerOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isCropModalOpen) setIsResizerOpen(false);
+          }}
+        >
+          <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-5 shadow-xl border border-slate-200 my-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
@@ -2039,13 +2123,14 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                     : 'স্বাক্ষর রিসাইজার (৩০০ × ৮০ px)'}
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  সর্বোচ্চ সাইজ: {resizerMode === 'photo' ? '১০০ KB' : '৬০ KB'}
+                  সর্বোচ্চ সাইজ: {resizerMode === 'photo' ? '১০০ KB' : '৬০ KB'} • ড্র্যাগ ও জুম করে ক্রপ করুন
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsResizerOpen(false)}
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
+                aria-label="বন্ধ করুন"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2065,27 +2150,47 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
               </div>
             )}
 
-            <label
-              htmlFor="resizer-file-input"
-              className="block border-2 border-dashed border-slate-300 hover:border-slate-500 rounded-xl p-6 text-center bg-slate-50 cursor-pointer transition-colors"
+            <input
+              ref={resizerFileInputRef}
+              id="resizer-file-input"
+              data-testid="resizer-file-input"
+              type="file"
+              accept="image/png,image/jpeg,image/jpg,image/webp"
+              onChange={handleProcessImage}
+              className="hidden"
+            />
+            <div
+              onClick={() => resizerFileInputRef.current?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const file = e.dataTransfer.files?.[0];
+                if (file) loadResizerFileForCrop(file);
+              }}
+              className="block border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-xl p-5 text-center bg-slate-50 hover:bg-emerald-50/40 cursor-pointer transition-colors space-y-2"
             >
-              <input
-                id="resizer-file-input"
-                data-testid="resizer-file-input"
-                type="file"
-                accept="image/png,image/jpeg,image/jpg,image/webp"
-                onChange={handleProcessImage}
-                className="sr-only"
-              />
-              <div className="space-y-1">
+              <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center mx-auto text-slate-700">
+                <Upload className="w-5 h-5" />
+              </div>
+              <div className="space-y-0.5">
                 <div className="text-xs font-semibold text-slate-800">
-                  নতুন ছবি নির্বাচন করুন (JPG, PNG, WEBP)
+                  {resizerMode === 'photo'
+                    ? 'নতুন পাসপোর্ট ছবি নির্বাচন করুন'
+                    : 'নতুন স্বাক্ষরের ছবি নির্বাচন করুন'}
                 </div>
                 <div className="text-[11px] text-slate-500">
-                  স্বয়ংক্রিয়ভাবে নির্ধারিত সাইজে রূপান্তর হবে
+                  JPG, PNG বা WEBP সিলেক্ট করলেই ক্রপ ও জুম এডিটর খুলবে
                 </div>
               </div>
-            </label>
+            </div>
+
+            {resizerRawName && (
+              <div className="text-[11px] text-slate-500 flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
+                <span className="truncate">
+                  ফাইল: <strong className="text-slate-700">{resizerRawName}</strong>
+                </span>
+              </div>
+            )}
 
             {isProcessingImage && (
               <div className="p-4 text-center text-xs text-slate-600">প্রসেস করা হচ্ছে...</div>
@@ -2093,7 +2198,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
 
             {resizedImage && resizedDimensions && !isProcessingImage && (
               <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-4">
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-5 bg-white p-3 rounded-lg border border-slate-200">
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-4 bg-white p-3 rounded-lg border border-slate-200">
                   <img
                     src={resizedImage}
                     alt="Resized Output"
@@ -2103,7 +2208,7 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                     }}
                     className="object-contain border border-slate-300 rounded bg-white"
                   />
-                  <div className="space-y-1 text-xs text-slate-600">
+                  <div className="space-y-1.5 text-xs text-slate-600 text-center sm:text-left">
                     <div>
                       রেজোলিউশন:{' '}
                       <strong className="font-mono text-slate-900">
@@ -2116,6 +2221,19 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
                         {resizedDimensions.sizeKb} KB
                       </strong>
                     </div>
+                    {resizerRawSrc && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCropModalSrc(resizerRawSrc);
+                          setIsCropModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer"
+                      >
+                        <Sliders className="w-3 h-3" />
+                        <span>ক্রপ ও জুম ঠিক করুন</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -2161,8 +2279,23 @@ function ApplyFormContent({ initialJob }: ApplyClientProps) {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
+
+      {/* Interactive Photo / Signature Cropper Modal (identical to User Panel Vault) */}
+      <ImageCropperModal
+        isOpen={isCropModalOpen}
+        imageSrc={cropModalSrc}
+        targetWidth={300}
+        targetHeight={resizerMode === 'photo' ? 300 : 80}
+        title={resizerMode === 'photo' ? 'পাসপোর্ট সাইজ ছবি ক্রপ করুন' : 'স্বাক্ষরের ছবি ক্রপ করুন'}
+        onClose={() => setIsCropModalOpen(false)}
+        onCropComplete={(croppedDataUrl) => {
+          setIsCropModalOpen(false);
+          void processDataUrlToTarget(croppedDataUrl, resizerMode, true);
+        }}
+      />
     </div>
   );
 }

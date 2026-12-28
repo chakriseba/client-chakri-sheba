@@ -37,9 +37,9 @@ export default function ImageCropperModal({
     origY: 0,
   });
 
-  // Compute responsive frame dimensions matching targetWidth : targetHeight
+  // Compute responsive frame dimensions matching targetWidth : targetHeight (safe for 320px+ mobile)
   const isSignature = targetWidth / targetHeight > 2;
-  const frameW = isSignature ? 330 : 260;
+  const frameW = isSignature ? 280 : 240;
   const frameH = Math.round((frameW * targetHeight) / targetWidth);
 
   useEffect(() => {
